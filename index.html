@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.11.30 · 1b940f1">
+<meta name="stayrich-versao" content="2026.12.01 · 8aa31dd">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -1169,7 +1169,7 @@ VIEWS.geral=()=>{
   const t=mt(cur),ab=r2(sum(m.contas.filter(c=>!c.pago))+dividasDoMes(cur).reduce((a,[d,s])=>a+s.fica,0)),disp=t.b,depois=r2(disp-ab),sa=saldoAnt(cur),renda=rendaMes(cur),eco=economia(cur),prev=addM(cur,-1);
   const tot=Math.max(1,t.s+Math.max(disp,0));
   const ano=cur.slice(0,4),avg=mediaRenda(ano,{exceto:cur}),dif=avg?Math.round((renda-avg)/avg*100):null;
-  const fontes=agrupa(m.entradas.filter(isRenda)).slice(0,4),cats=agrupa(m.saidas);
+  const fontes=agrupa(m.entradas.filter(isRenda)).slice(0,4),cats=agrupa(catSaidas(cur));
   const ksAno=mkeys().filter(k=>k.startsWith(ano)),avgAno=mediaRenda(ano,{atual:incluiAtual}),nAno=mesesRenda(ano,{atual:incluiAtual}).length;
   const rfalta=r2(S.receber.reduce((s,r)=>s+r.total-sum(r.recs),0));
   const ec=cardsEconomia();
@@ -2791,8 +2791,7 @@ function authTela(modo){
     try{await (modo==='criar'?CT.criar(u,p,f.m.checked):CT.entrar(u,p,f.m.checked));f.p.value='';iniciarApp();}
     catch(x){err.textContent=typeof x==='string'?x:'Não foi possível continuar. Tente de novo.';go.disabled=false;go.textContent=txt;}};
 }
-function iniciarApp(){document.documentElement.classList.remove('deslogado');document.getElementById('auth').innerHTML='';
-  /* ===== Categorias próprias (criadas pela pessoa) ===== */
+/* ===== Categorias próprias (criadas pela pessoa) ===== */
 // Ficam nos dados (S.catsUser = {e:[{n,kws}], s:[{n,kws}]}), por isso vão junto no backup e na sincronização Mac ↔ iPhone.
 function catsUserOk(){if(!S)return {e:[],s:[]};const c=S.catsUser&&typeof S.catsUser==='object'&&!Array.isArray(S.catsUser)?S.catsUser:{};
   for(const t of ['e','s']){c[t]=(Array.isArray(c[t])?c[t]:[]).map(x=>typeof x==='string'?{n:x,kws:[]}:x).filter(x=>x&&typeof x.n==='string'&&x.n.trim())
@@ -2849,7 +2848,304 @@ document.addEventListener('click',e=>{const d=e.target.closest&&e.target.closest
   confirmBox(`Tirar “${x.n}” da lista de categorias? Os lançamentos que já usam essa categoria continuam com ela.`,'Tirar da lista',()=>{c[t].splice(+i,1);save();render();toast('Categoria tirada da lista');});});
 
 
-if(load())start();else{S=normalize({meses:{}});render();welcome();}}
+/* ===================== CARTÕES DE CRÉDITO =====================
+   Regra principal: compra no cartão NÃO mexe no caixa. Ela vai para a fatura do cartão.
+   O caixa só muda quando a pessoa confirma o pagamento da fatura: isso cria UMA saída no
+   fluxo (categoria "Fatura do cartão", marcada com pgfat={c:cartão,d:vencimento}).
+   Dados (vão junto no backup e na sincronização):
+     S.cartoes  = [{id,nome,banco,limite,fecha,venc,prox:'AAAA-MM-DD',sit:'aberta'|'fechada'|'paga',criado}]
+     S.ccompras = [{id,cartao,data,v,d,cat,parc,fat?:'AAAA-MM-DD',ini?:true,em,por}]
+   Os pagamentos NÃO ficam guardados à parte: são as próprias saídas com pgfat (uma fonte só,
+   sem duplicidade; apagar a saída no fluxo desfaz o pagamento). */
+const CC_BANCOS=['Bradesco','Itaú','Sicoob','Nubank','C6 Bank','XP','Mercado Pago','Magazine Luiza','Banco do Brasil','Caixa Econômica Federal','Santander','Banco Inter','BTG Pactual','PicPay','Sicredi'];
+const CC_CAT_PG='Fatura do cartão',CC_CAT_INI='Fatura anterior (saldo inicial)';
+const ccIso=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s);
+const ccLimpaId=v=>String(v==null?'':v).replace(/[^\w.-]/g,'').slice(0,40);
+function ccOk(s){s=s||S;if(!s)return;
+  s.cartoes=(Array.isArray(s.cartoes)?s.cartoes:[]).filter(c=>c&&typeof c==='object').map(c=>({id:ccLimpaId(c.id)||uid(),nome:String(c.nome||c.banco||'Cartão').slice(0,40),banco:String(c.banco||'Outros').slice(0,40),
+    limite:+c.limite>0?r2(+c.limite):0,fecha:Math.min(31,Math.max(1,+c.fecha|0||1)),venc:Math.min(31,Math.max(1,+c.venc|0||10)),prox:ccIso(c.prox)?c.prox:todayISO(),
+    sit:['aberta','fechada','paga'].includes(c.sit)?c.sit:'aberta',criado:ccIso(c.criado)?c.criado:todayISO()}));
+  const ids=new Set(s.cartoes.map(c=>c.id));
+  s.ccompras=(Array.isArray(s.ccompras)?s.ccompras:[]).filter(x=>x&&typeof x==='object'&&ids.has(ccLimpaId(x.cartao))&&+x.v>0&&ccIso(x.data)).map(x=>{const o={id:ccLimpaId(x.id)||uid(),cartao:ccLimpaId(x.cartao),data:x.data,v:r2(+x.v),
+    d:String(x.d||'Compra').slice(0,120),cat:String(x.cat||'Outros').slice(0,60),parc:Math.min(48,Math.max(1,+x.parc|0||1))};if(ccIso(x.fat))o.fat=x.fat;if(x.ini)o.ini=true;if(+x.em>0)o.em=+x.em;if(x.por==='mac'||x.por==='cel')o.por=x.por;return o;});
+  for(const m of Object.values(s.meses||{}))for(const x of (m.saidas||[]))if(x.pgfat){if(typeof x.pgfat!=='object'||!ccIso(x.pgfat.d))delete x.pgfat;else x.pgfat={c:ccLimpaId(x.pgfat.c),d:x.pgfat.d};}
+  return s;}
+{const _n=normalize;normalize=function(s){return ccOk(_n(s));};}
+/* ---------- datas do ciclo ---------- */
+const ccYM=iso=>iso.slice(0,7);
+const ccDia=(k,d)=>k+'-'+z2(Math.min(d,diasNoMes(k)));
+// vencimento número n do cartão (n=0 é o "próximo vencimento" informado no cadastro)
+function ccDue(c,n){return n===0?c.prox:ccDia(addM(ccYM(c.prox),n),c.venc);}
+// fechamento da fatura que vence em D: o último dia de fechamento ANTES do vencimento
+function ccClose(c,D){const k=ccYM(D);let f=ccDia(k,c.fecha);if(f>=D)f=ccDia(addM(k,-1),c.fecha);return f;}
+const ccMesesEntre=(a,b)=>{const [y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return (y2-y1)*12+(m2-m1);};
+// em qual fatura (índice n) cai uma compra feita no dia P. No dia do fechamento ou depois → próxima fatura.
+function ccIdx(c,P){let n=ccMesesEntre(ccYM(c.prox),ccYM(P))-1;const min=(c.sit==='fechada'||c.sit==='paga')?1:-600;
+  for(let i=0;i<8;i++,n++){const D=ccDue(c,n);if(n>=min&&P<ccClose(c,D))return n;}return Math.max(n,min);}
+function ccIdxDe(c,D){const n=ccMesesEntre(ccYM(c.prox),ccYM(D));return ccDue(c,n)===D?n:null;}
+// vencimento de cada parcela de uma compra
+function ccDuesCompra(c,x){let n0;if(x.fat){n0=ccIdxDe(c,x.fat);if(n0===null)return Array.from({length:x.parc},(_,i)=>i===0?x.fat:ccDia(addM(ccYM(x.fat),i),c.venc));}else n0=ccIdx(c,x.data);
+  return Array.from({length:x.parc},(_,i)=>ccDue(c,n0+i));}
+function ccParcelas(x){const n=x.parc||1,b=Math.floor(x.v/n*100)/100;return Array.from({length:n},(_,i)=>i<n-1?b:r2(x.v-b*(n-1)));}
+/* ---------- faturas ---------- */
+function ccPagamentos(){const o={};for(const [k,m] of Object.entries(S.meses))for(const x of m.saidas)if(x.pgfat){const key=x.pgfat.c+'|'+x.pgfat.d;(o[key]=o[key]||[]).push({x,k});}return o;}
+function ccFaturas(c,pg){pg=pg||ccPagamentos();const F={},hoje=todayISO();
+  const fat=D=>F[D]||(F[D]={c,due:D,close:ccClose(c,D),itens:[],total:0,pagos:[],pago:0});
+  for(const x of S.ccompras)if(x.cartao===c.id){const ds=ccDuesCompra(c,x),vs=ccParcelas(x);ds.forEach((D,i)=>{const f=fat(D);f.itens.push({x,i,v:vs[i]});f.total=r2(f.total+vs[i]);});}
+  for(const [key,arr] of Object.entries(pg)){const [cid,D]=key.split('|');if(cid!==c.id)continue;const f=fat(D);f.pagos=arr;f.pago=r2(arr.reduce((a,p)=>a+p.x.v,0));}
+  const L=Object.values(F).sort((a,b)=>a.due.localeCompare(b.due));
+  const atual=L.find(f=>f.close>hoje&&!(c.sit!=='aberta'&&f.due===c.prox));
+  for(const f of L){f.pend=r2(Math.max(0,f.total-f.pago));
+    const pagaIni=c.sit==='paga'&&f.due===c.prox&&f.total<=0.004;
+    if(pagaIni||(f.total>0&&f.pend<=0.004))f.st='paga';
+    else if(f.total<=0.004&&f.pago<=0.004)f.st='vazia';
+    else if(f.pago>0.004)f.st='parcial';
+    else if(hoje>f.due)f.st='vencida';
+    else if(hoje>=f.close||(c.sit==='fechada'&&f.due===c.prox))f.st='fechada';
+    else if(f===atual)f.st='aberta';
+    else f.st='futura';}
+  return L.filter(f=>f.st!=='vazia');}
+const CC_ST={aberta:['aberta','b'],fechada:['fechada · a pagar','a'],vencida:['vencida','r'],parcial:['paga em parte','a'],paga:['paga','g'],futura:['futura','b']};
+const ccChip=st=>`<span class="chip ${CC_ST[st][1]}">${CC_ST[st][0]}</span>`;
+const ccCard=id=>S.cartoes.find(c=>c.id===id);
+function ccResumo(){const pg=ccPagamentos(),hoje=todayISO(),ano=hoje.slice(0,4);let aberto=0,futuro=0,pagas=0;const prox=[],porMes={},porCartao={};
+  for(const c of S.cartoes){const L=ccFaturas(c,pg);let pend=0;
+    for(const f of L){pend+=f.pend;if(f.st==='futura'){futuro+=f.pend;porMes[ccYM(f.due)]=r2((porMes[ccYM(f.due)]||0)+f.pend);}else if(f.pend>0){aberto+=f.pend;prox.push(f);}}
+    porCartao[c.id]={L,pend:r2(pend),disp:c.limite?r2(c.limite-pend):null,atual:L.find(f=>f.pend>0&&f.st!=='futura')||L.find(f=>f.st==='aberta')||L.find(f=>f.pend>0)};}
+  for(const arr of Object.values(pg))for(const p of arr)if((p.x.data||p.k).startsWith(ano))pagas+=p.x.v;
+  prox.sort((a,b)=>a.due.localeCompare(b.due));
+  return {aberto:r2(aberto),futuro:r2(futuro),pagas:r2(pagas),prox,porMes,porCartao};}
+/* ---------- gastos por categoria: compras do cartão entram; o pagamento da fatura não (senão contaria duas vezes) ---------- */
+function ccGastosMes(k){const out=[];for(const x of (S.ccompras||[])){if(x.ini)continue;const vs=ccParcelas(x);vs.forEach((v,i)=>{if(addM(ccYM(x.data),i)===k)out.push({cat:x.cat,v,d:x.d,cc:true});});}return out;}
+function catSaidas(k){const m=S.meses[k];return [...(m?m.saidas.filter(x=>!x.pgfat):[]),...ccGastosMes(k)];}
+/* ---------- cadastro do cartão ---------- */
+function ccProxSug(venc){const h=todayISO();let D=ccDia(ccYM(h),venc);if(D<=h)D=ccDia(addM(ccYM(h),1),venc);return D;}
+function ccModalCartao(banco,aoSalvar,ed){const c=ed||{};banco=ed?c.banco:(banco||'');const outros=banco&&!CC_BANCOS.includes(banco)&&banco!=='Outros';
+  const mesmo=S.cartoes.filter(x=>x.banco===banco).length,nomeSug=ed?c.nome:(banco&&banco!=='Outros'?banco+(mesmo?' '+(mesmo+1):''):'');
+  const {bg,close}=openModal(`<form class="modal ccform" style="width:480px" autocomplete="off"><h3>${ed?'Editar cartão':'Cadastrar cartão de crédito'}</h3>
+   <p class="cs" style="margin:-6px 0 var(--space-3);line-height:1.6">${ed?'As compras já lançadas são recalculadas com os dados novos.':'É só uma vez por cartão. Depois o app lembra sozinho em qual fatura cada compra cai.'}</p>
+   <div class="two"><div><label for="cc-b">Banco</label><select id="cc-b" name="banco">${[...CC_BANCOS,'Outros'].map(b=>`<option ${b===banco||(outros&&b==='Outros')?'selected':''}>${esc(b)}</option>`).join('')}</select></div>
+    <div><label for="cc-n">Nome do cartão</label><input id="cc-n" name="nome" maxlength="40" value="${esc(nomeSug)}" placeholder="Ex.: Nubank roxinho" required></div></div>
+   <div class="cc-outro" style="${banco==='Outros'||outros?'':'display:none'}"><label for="cc-bo">Qual banco?</label><input id="cc-bo" name="bo" maxlength="40" value="${outros?esc(banco):''}" placeholder="Nome do banco"></div>
+   <div class="two"><div><label for="cc-f">Dia de fechamento da fatura</label><input id="cc-f" name="fecha" type="number" inputmode="numeric" min="1" max="31" value="${ed?c.fecha:''}" placeholder="Ex.: 5" required></div>
+    <div><label for="cc-v">Dia de vencimento</label><input id="cc-v" name="venc" type="number" inputmode="numeric" min="1" max="31" value="${ed?c.venc:''}" placeholder="Ex.: 14" required></div></div>
+   <div class="two"><div><label for="cc-p">Próximo vencimento da fatura</label><input id="cc-p" name="prox" type="date" value="${ed?c.prox:''}" required></div>
+    <div><label for="cc-l">Limite total (opcional)</label><input id="cc-l" name="limite" inputmode="decimal" value="${ed&&c.limite?vstr(c.limite):''}" placeholder="Ex.: 5.000,00"></div></div>
+   <label>Situação da fatura que vence nessa data</label>
+   <div class="segctl cc-sit" style="display:flex;box-shadow:none;background:var(--soft)">${[['aberta','Aberta'],['fechada','Já fechou'],['paga','Já paguei']].map(([k,l])=>`<button type="button" data-sit="${k}" class="${(c.sit||'aberta')===k?'on':''}" style="flex:1">${l}</button>`).join('')}</div>
+   ${ed?'':`<div class="cc-ini"><label for="cc-i">Valor que já está nessa fatura (opcional)</label><input id="cc-i" name="ini" inputmode="decimal" placeholder="0,00"><small class="cs" style="display:block;margin-top:4px;line-height:1.5">Compras de antes de começar a usar o app. Não entra em “Para onde foi o dinheiro”.</small></div>`}
+   <div class="cs cc-prev" style="margin-top:var(--space-3);line-height:1.6;padding:10px 12px;border-radius:10px;background:var(--soft)"></div>
+   <div class="acts"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">${ed?'Salvar':'Cadastrar cartão'}</button></div></form>`);
+  const f=bg.querySelector('form');let sit=c.sit||'aberta';
+  const prev=()=>{const fe=+f.fecha.value,ve=+f.venc.value,p=f.prox.value;const el=f.querySelector('.cc-prev');
+    if(!(fe>=1&&fe<=31&&ve>=1&&ve<=31&&ccIso(p))){el.innerHTML='Preencha os dias e o próximo vencimento para ver como o app vai organizar as faturas.';return;}
+    const t={fecha:fe,venc:ve,prox:p,sit};const h=todayISO(),n=ccIdx(t,h),D=ccDue(t,n);
+    el.innerHTML=`Uma compra feita <b>hoje</b> vai para a fatura que <b>fecha em ${fmtD(ccClose(t,D)).slice(0,5)}</b> e <b>vence em ${fmtD(D)}</b>.${sit!=='aberta'?'':' Depois do dia '+fe+', as compras passam para a fatura seguinte.'}`;};
+  f.banco.onchange=()=>{const b=f.banco.value;f.querySelector('.cc-outro').style.display=b==='Outros'?'':'none';if(!ed){const n=S.cartoes.filter(x=>x.banco===b).length;f.nome.value=b==='Outros'?'':b+(n?' '+(n+1):'');}};
+  f.venc.oninput=()=>{const v=+f.venc.value;if(v>=1&&v<=31&&!f.prox.dataset.tocado)f.prox.value=ccProxSug(v);prev();};f.prox.oninput=()=>{f.prox.dataset.tocado=1;prev();};f.fecha.oninput=prev;
+  f.querySelectorAll('[data-sit]').forEach(b=>b.onclick=()=>{sit=b.dataset.sit;f.querySelectorAll('[data-sit]').forEach(x=>x.classList.toggle('on',x===b));const ci=f.querySelector('.cc-ini');if(ci)ci.style.display=sit==='paga'?'none':'';prev();});
+  prev();setTimeout(()=>(f.nome.value?f.fecha:f.nome).focus(),60);
+  f.onsubmit=e=>{e.preventDefault();const fe=+f.fecha.value,ve=+f.venc.value,p=f.prox.value,lim=f.limite.value.trim()?parseV(f.limite.value):0;
+    let banco=f.banco.value;if(banco==='Outros'&&f.bo.value.trim())banco=f.bo.value.trim();
+    if(!f.nome.value.trim())return toast('Dê um nome ao cartão');
+    if(!(fe>=1&&fe<=31))return toast('O dia de fechamento vai de 1 a 31');if(!(ve>=1&&ve<=31))return toast('O dia de vencimento vai de 1 a 31');
+    if(!ccIso(p))return toast('Informe a data do próximo vencimento');if(isNaN(lim)||lim<0)return toast('Confira o limite (ex.: 5.000,00)');
+    const o={nome:f.nome.value.trim().slice(0,40),banco:banco.slice(0,40),fecha:fe,venc:ve,prox:p,sit,limite:r2(lim||0)};
+    let cid;if(ed){Object.assign(ed,o);cid=ed.id;}else{cid=uid();S.cartoes.push(Object.assign({id:cid,criado:todayISO()},o));
+      const vi=f.ini&&f.ini.value.trim()?parseV(f.ini.value):0;if(sit!=='paga'&&vi>0)S.ccompras.push({id:uid(),cartao:cid,data:todayISO(),v:r2(vi),d:'Valor que já estava na fatura',cat:CC_CAT_INI,parc:1,fat:p,ini:true,em:Date.now(),por:NATIVE?'mac':'cel'});}
+    save();close();toast(ed?'Cartão atualizado ✓':`Cartão ${o.nome} cadastrado ✓`);if(aoSalvar)aoSalvar(cid);else render();};}
+/* ---------- no formulário de lançar: forma de pagamento ---------- */
+function ccOpcoesCartao(sel){return `<option value="" disabled ${sel?'':'selected'}>Escolha o cartão…</option>${S.cartoes.length?`<optgroup label="Seus cartões">${S.cartoes.map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.nome)}${c.nome!==c.banco?' · '+esc(c.banco):''}</option>`).join('')}</optgroup>`:''}
+  <optgroup label="Cadastrar cartão de…">${[...CC_BANCOS,'Outros'].map(b=>`<option value="novo:${esc(b)}">${esc(b)}${S.cartoes.some(c=>c.banco===b)?' (outro cartão)':''}</option>`).join('')}</optgroup>`;}
+function ccMontaForm(form){if(form.querySelector('.f-cc'))return;const fc=form.querySelector('.f-cred');if(!fc)return;
+  fc.insertAdjacentHTML('afterend',`<div class="f-cc" style="display:none">
+   <label>Forma de pagamento</label><div class="segctl cc-forma" style="display:flex;box-shadow:none;background:var(--soft)"><button type="button" data-forma="caixa" class="on" style="flex:1">Débito, Pix ou dinheiro</button><button type="button" data-forma="cred" style="flex:1">Cartão de crédito</button></div>
+   <div class="cc-campos" style="display:none">
+    <label for="cc-sel">Cartão</label><select id="cc-sel" name="cc_cartao">${ccOpcoesCartao(S.cartoes.length===1?S.cartoes[0].id:'')}</select>
+    <div class="two"><div><label>Pagamento</label><div class="segctl cc-pz" style="display:flex;box-shadow:none;background:var(--soft)"><button type="button" data-pz="1" class="on" style="flex:1">À vista</button><button type="button" data-pz="n" style="flex:1">Parcelado</button></div></div>
+     <div class="cc-np" style="visibility:hidden"><label for="cc-np">Em quantas vezes</label><input id="cc-np" name="cc_parc" type="number" inputmode="numeric" min="2" max="48" value="2"></div></div>
+    <label for="cc-fat">Vai para a fatura</label><select id="cc-fat" name="cc_fat"></select>
+    <div class="cs cc-info" style="margin-top:var(--space-2);line-height:1.6;padding:10px 12px;border-radius:10px;background:var(--soft)"></div></div></div>`);
+  const box=form.querySelector('.f-cc'),sel=box.querySelector('#cc-sel');let forma='caixa',pz=1;form._cc={get forma(){return forma;},get pz(){return pz;}};
+  const sync=()=>{box.style.display=fc.style.display==='none'?'none':'';};new MutationObserver(sync).observe(fc,{attributes:true,attributeFilter:['style']});sync();
+  const info=()=>{const c=ccCard(sel.value),el=box.querySelector('.cc-info'),fs=box.querySelector('#cc-fat');
+    if(!c){el.innerHTML='Escolha um cartão. Se ele ainda não está cadastrado, escolha o banco na lista: o app pede os dados da fatura uma vez só.';fs.innerHTML='<option value="">—</option>';fs.disabled=true;return;}
+    fs.disabled=false;const P=form.data.value||todayISO(),n=ccIdx(c,P),ant=fs.value;
+    fs.innerHTML=`<option value="">Automático: vence ${fmtD(ccDue(c,n))}</option>`+[-1,0,1,2].map(i=>ccDue(c,n+i)).filter((D,i)=>i!==1).map(D=>`<option value="${D}">Vence ${fmtD(D)} (escolher manualmente)</option>`).join('');
+    if([...fs.options].some(o=>o.value===ant))fs.value=ant;
+    const D=fs.value||ccDue(c,n),np=pz==='n'?Math.max(2,Math.min(48,+form.cc_parc.value|0||2)):1,v=parseV(form.v.value),okv=!isNaN(v)&&v>0;
+    const ds=ccDuesCompra(c,{data:P,parc:np,fat:fs.value||null}),vs=okv?ccParcelas({v,parc:np}):null;
+    el.innerHTML=`${np>1?`<b>${np}x${okv?' de '+brl(vs[0]):''}</b> nas faturas de ${ds.slice(0,3).map(x=>fmtD(x).slice(3)).join(', ')}${np>3?'…':''}`:`Entra na fatura que <b>fecha em ${fmtD(ccClose(c,D)).slice(0,5)}</b> e <b>vence em ${fmtD(D)}</b>.`}<br><b>O saldo do mês não muda agora.</b> Ele só diminui quando você marcar a fatura como paga.`;};
+  box.querySelectorAll('[data-forma]').forEach(b=>b.onclick=()=>{forma=b.dataset.forma;box.querySelectorAll('[data-forma]').forEach(x=>x.classList.toggle('on',x===b));box.querySelector('.cc-campos').style.display=forma==='cred'?'':'none';
+    const ok=form.querySelector('.btn.pri.ok');if(ok)ok.textContent=forma==='cred'?'Lançar no cartão':'Adicionar';if(forma==='cred')info();});
+  box.querySelectorAll('[data-pz]').forEach(b=>b.onclick=()=>{pz=b.dataset.pz==='n'?'n':1;box.querySelectorAll('[data-pz]').forEach(x=>x.classList.toggle('on',x===b));box.querySelector('.cc-np').style.visibility=pz==='n'?'':'hidden';info();});
+  sel.dataset.ant=sel.value;
+  sel.onchange=()=>{if(sel.value.startsWith('novo:')){const banco=sel.value.slice(5);sel.value=sel.dataset.ant||'';
+      ccModalCartao(banco,cid=>{sel.innerHTML=ccOpcoesCartao(cid);sel.dataset.ant=cid;info();});return;}sel.dataset.ant=sel.value;info();};
+  ['input','change'].forEach(ev=>{form.v.addEventListener(ev,info);form.data.addEventListener(ev,info);form.cc_parc.addEventListener(ev,info);box.querySelector('#cc-fat').addEventListener('change',info);});
+  if(form.cred&&form.cred.checked){box.querySelector('[data-forma="cred"]').click();}}
+new MutationObserver(()=>{document.querySelectorAll('.modal-bg form.modal').forEach(f=>{if(f.querySelector('.f-cred')&&!f.querySelector('.f-cc'))ccMontaForm(f);});}).observe(document.body,{childList:true});
+document.addEventListener('submit',e=>{const form=e.target;if(!form.querySelector||!form._cc)return;const box=form.querySelector('.f-cc');
+  if(!box||box.style.display==='none'||form._cc.forma!=='cred')return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const c=ccCard(form.cc_cartao.value),v=parseV(form.v.value),d=form.d.value.trim(),cat=form.cat.value;
+  if(isNaN(v)||v<=0){toast('Digite o valor em reais, por exemplo 85,90');form.v.focus();return;}
+  if(!d){toast('Escreva a descrição');form.d.focus();return;}
+  if(!cat||cat==='__nova_cat__'){toast('Escolha a categoria');form.cat.focus();return;}
+  if(!c){toast('Escolha o cartão');form.cc_cartao.focus();return;}
+  const np=form._cc.pz==='n'?Math.max(2,Math.min(48,+form.cc_parc.value|0||2)):1;
+  let data=form.data.value;if(!ccIso(data))data=cur===todayKey()?todayISO():ccDia(cur,+todayISO().slice(8));
+  const x={id:uid(),cartao:c.id,data,v:r2(v),d:d.slice(0,120),cat,parc:np,em:Date.now(),por:NATIVE?'mac':'cel'};if(form.cc_fat.value)x.fat=form.cc_fat.value;
+  S.ccompras.push(x);save();const D=ccDuesCompra(c,x)[0];const bx=form.closest('.modal-bg');const fx=bx&&bx.querySelector('[data-x]');if(fx)fx.click();else if(bx)bx.remove();
+  render();toast(`${brl(v)} no ${c.nome}${np>1?' em '+np+'x':''} — fatura de ${fmtD(D).slice(0,5)}. O saldo não mudou.`);},true);
+/* ---------- pagar fatura (só com confirmação) ---------- */
+function ccPagar(cid,D){const c=ccCard(cid);if(!c)return;const f=ccFaturas(c).find(x=>x.due===D);if(!f||f.pend<=0.004)return toast('Essa fatura não tem nada a pagar');
+  const {bg,close}=openModal(`<form class="modal" style="width:440px" autocomplete="off"><h3>Pagar fatura · ${esc(c.nome)}</h3>
+   <div class="ccpg-res"><div><span class="cs">Vencimento</span><b>${fmtD(f.due)}</b></div><div><span class="cs">Total da fatura</span><b>${brl(f.total)}</b></div><div><span class="cs">Falta pagar</span><b class="neg">${brl(f.pend)}</b></div></div>
+   <div class="two"><div><label for="pg-v">Valor que está pagando</label><input id="pg-v" name="v" inputmode="decimal" value="${vstr(f.pend)}" required></div><div><label for="pg-d">Data do pagamento</label><input id="pg-d" name="data" type="date" value="${todayISO()}" required></div></div>
+   <label for="pg-o">De onde sai o dinheiro</label><input id="pg-o" name="orig" list="pg-ol" maxlength="60" value="Saldo em conta" placeholder="Ex.: Conta Sicoob">
+   <datalist id="pg-ol"><option>Saldo em conta</option><option>Conta corrente</option><option>Dinheiro</option></datalist>
+   <p class="cs" style="margin:var(--space-3) 0 0;line-height:1.6">Ao confirmar, entra <b>uma saída</b> no Fluxo de caixa com esse valor e o saldo diminui. Pagando menos que o total, o resto continua pendente nessa fatura.</p>
+   <div class="acts"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">Confirmar pagamento</button></div></form>`);
+  const fm=bg.querySelector('form');setTimeout(()=>fm.v.select(),60);
+  fm.onsubmit=e=>{e.preventDefault();const v=parseV(fm.v.value),data=fm.data.value;
+    if(isNaN(v)||v<=0)return toast('Digite o valor pago, por exemplo 300,00');if(v>f.pend+0.004)return toast('O valor passa do que falta pagar ('+brl(f.pend)+')');if(!ccIso(data))return toast('Escolha a data do pagamento');
+    const o=fm.orig.value.trim(),k=data.slice(0,7);
+    const id=addLanc('s',k,{v:r2(v),d:`Fatura ${c.nome} · venc. ${fmtD(D).slice(0,5)}${o&&o!=='Saldo em conta'?' · '+o.slice(0,40):''}`,cat:CC_CAT_PG,data});
+    const x=S.meses[k].saidas.find(s=>s.id===id);if(x)x.pgfat={c:c.id,d:D};
+    save();close();render();toast(v<f.pend-0.004?`Pago ${brl(v)} — ainda faltam ${brl(r2(f.pend-v))} nessa fatura`:`Fatura ${c.nome} paga ✓ — ${brl(v)} saiu do saldo`);};}
+function ccDesfazPg(id){for(const [k,m] of Object.entries(S.meses)){const x=m.saidas.find(s=>s.id===id&&s.pgfat);if(x)return confirmBox(`Desfazer o pagamento de ${brl(x.v)}? A saída sai do Fluxo de caixa e o valor volta a ficar pendente na fatura.`,'Desfazer pagamento',()=>{m.saidas=m.saidas.filter(s=>s!==x);save();render();toast('Pagamento desfeito');});}}
+/* ---------- editar / apagar compra ---------- */
+function ccEditCompra(id){const x=S.ccompras.find(y=>y.id===id);if(!x)return;const c=ccCard(x.cartao);if(x.ini)return formModal('Valor que já estava na fatura',[['v','Valor',vstr(x.v)]],vals=>{const v=parseV(vals.v);if(isNaN(v)||v<=0)return false;x.v=r2(v);toast('Atualizado ✓');});
+  const n=ccIdx(c,x.data),dues=[-1,0,1,2].map(i=>ccDue(c,n+i)),AUTO='Automático (pela data da compra)',lab=D=>'Vence '+fmtD(D);
+  formModal('Editar compra no cartão',[['d','Descrição',x.d],['v','Valor total da compra',vstr(x.v)],['data','Data da compra',x.data,'date'],['parc','Em quantas vezes (1 = à vista)',String(x.parc),'number'],
+    ['cat','Categoria',x.cat,cats('s').filter(k=>k!==CC_CAT_PG)],['fat','Fatura',x.fat?lab(x.fat):AUTO,[AUTO,...new Set([...(x.fat?[x.fat]:[]),...dues])].map(D=>D===AUTO?D:lab(D))]],vals=>{
+    const v=parseV(vals.v),p=+vals.parc|0;if(isNaN(v)||v<=0||!(p>=1&&p<=48)||!ccIso(vals.data)||!vals.d.trim())return false;
+    Object.assign(x,{d:vals.d.trim().slice(0,120),v:r2(v),data:vals.data,parc:p,cat:vals.cat||x.cat});const D=vals.fat===AUTO?null:[...dues,x.fat].find(d=>d&&lab(d)===vals.fat);if(D)x.fat=D;else delete x.fat;toast('Compra atualizada ✓');});}
+function ccApagaCompra(id){const x=S.ccompras.find(y=>y.id===id);if(!x)return;confirmBox(`Apagar a compra “${x.d}” de ${brl(x.v)}${x.parc>1?' (todas as '+x.parc+' parcelas)':''}?`,'Apagar',()=>{S.ccompras=S.ccompras.filter(y=>y!==x);save();render();toast('Compra apagada');});}
+/* ---------- Visão geral: painel ---------- */
+let ccSel=null;
+cardCredito=function(){const R=ccResumo(),n=S.cartoes.length;
+  if(!n)return `<div class="card"><div class="ct">Cartões de crédito</div>${ICO.cartao()}<div class="empty" style="text-align:left;padding:var(--space-2) 0">Nenhum cartão cadastrado.<br><span class="cs">Compras no cartão não saem do saldo na hora: entram na fatura e só descontam quando você paga.</span></div>
+   <div class="row" style="margin-top:var(--space-2)"><button class="btn sm" data-ccnovo>+ Cadastrar cartão</button><button class="btn sm" data-nav="cartoes">Ver cartões</button></div></div>`;
+  const disp=Object.values(R.porCartao).filter(p=>p.disp!=null),dTot=disp.length?r2(disp.reduce((a,p)=>a+p.disp,0)):null,meses=Object.entries(R.porMes).sort().slice(0,3);
+  return `<div class="card"><div class="ct">Cartões de crédito</div>${ICO.cartao()}
+   <div class="cc2"><div class="mini"><span class="cs">Em aberto</span><div class="mid neg">${money(R.aberto)}</div><span class="cs">${R.prox.length} ${R.prox.length===1?'fatura':'faturas'}</span></div>
+    <div class="mini"><span class="cs">Pagas em ${todayISO().slice(0,4)}</span><div class="mid pos">${money(R.pagas)}</div><span class="cs">${n} ${n===1?'cartão':'cartões'}${dTot!=null?' · limite livre '+brl(dTot):''}</span></div></div>
+   <div class="ccprox">${R.prox.slice(0,3).map(f=>`<div class="ccl"><span><b>${esc(f.c.nome)}</b><small class="cs">vence ${fmtD(f.due).slice(0,5)} ${ccChip(f.st)}</small></span><span class="num neg">${brl(f.pend)}</span><button class="btn sm" data-ccpagar="${esc(f.c.id)}|${f.due}">Pagar</button></div>`).join('')||'<div class="cs" style="padding:var(--space-1) 0">Nenhuma fatura a pagar agora.</div>'}</div>
+   ${meses.length?`<div class="cs" style="margin-top:var(--space-2)">Já comprometido: ${meses.map(([k,v])=>`<b>${mshort(k)}</b> ${brl(v)}`).join(' · ')}</div>`:''}
+   <div class="row" style="margin-top:var(--space-2)"><button class="btn sm" data-nav="cartoes">Ver cartões</button><button class="btn sm" data-act="add">+ Compra no cartão</button></div></div>`;};
+function ccAvisoTopo(){const R=ccResumo(),h=todayISO(),L=R.prox.filter(f=>diaN(f.due)-diaN(h)<=3);if(!L.length)return '';
+  return `<div class="ccaviso">${L.map(f=>{const d=diaN(f.due)-diaN(h);return `<div class="cca ${d<0?'r':d===0?'a':''}">${ICO.cartao()}<span><b>Fatura ${esc(f.c.nome)}</b> ${d<0?'venceu em '+fmtD(f.due):d===0?'vence hoje':d===1?'vence amanhã':'vence em '+fmtD(f.due).slice(0,5)} · <b>${brl(f.pend)}</b>${f.pago>0?' (já pagou '+brl(f.pago)+')':''}</span><button class="btn sm pri" data-ccpagar="${esc(f.c.id)}|${f.due}">Pagar</button></div>`;}).join('')}</div>`;}
+/* ---------- tela Cartões ---------- */
+VIEWS.cartoes=()=>{const R=ccResumo(),h=todayISO();if(ccSel&&!ccCard(ccSel))ccSel=null;
+  const tiles=S.cartoes.map(c=>{const p=R.porCartao[c.id],a=p.atual,uso=c.limite?Math.min(100,Math.round((c.limite-(p.disp||0))/c.limite*100)):0;
+    return `<button class="cct ${ccSel===c.id?'sel':''}" data-ccver="${esc(c.id)}"><span class="cct-b">${esc(c.banco)}</span><b class="cct-n">${esc(c.nome)}</b>
+     <span class="cct-v">${a?brl(a.pend||a.total):brl(0)}</span><span class="cs">${a?'fatura '+CC_ST[a.st][0]+' · vence '+fmtD(a.due).slice(0,5):'sem fatura agora'}</span>
+     ${c.limite?`<span class="cct-lim"><i style="width:${uso}%"></i></span><span class="cs">livre ${brl(p.disp)} de ${brl(c.limite)}</span>`:`<span class="cs">fecha dia ${c.fecha} · vence dia ${c.venc}</span>`}</button>`;}).join('');
+  const meses=Object.entries(R.porMes).sort().slice(0,6),mx=Math.max(1,...meses.map(m=>m[1]));
+  const prox=R.prox.map(f=>`<div class="ccl"><span><b>${esc(f.c.nome)}</b><small class="cs">vence ${fmtD(f.due)} ${ccChip(f.st)}${f.pago>0?' · pago '+brl(f.pago)+' de '+brl(f.total):''}</small></span><span class="num neg">${brl(f.pend)}</span><button class="btn sm pri" data-ccpagar="${esc(f.c.id)}|${f.due}">Pagar</button></div>`).join('');
+  return `<div class="row" style="margin-bottom:var(--space-2)"><button class="btn sm" data-nav="geral">‹ Visão geral</button></div>
+  <h1 class="pg">Cartões de crédito</h1><div class="pgs">As compras no cartão vão para a fatura e <b>não saem do saldo</b>. O saldo só diminui quando você confirma o pagamento da fatura.</div>
+  <div class="grid g4">
+   <div class="card kp"><div class="l">Faturas em aberto</div><div class="v neg">${brl(R.aberto)}</div><div class="s">${R.prox.length} a pagar</div></div>
+   <div class="card kp"><div class="l">Pagas em ${h.slice(0,4)}</div><div class="v pos">${brl(R.pagas)}</div><div class="s">já saíram do saldo</div></div>
+   <div class="card kp"><div class="l">Comprometido nos próximos meses</div><div class="v">${brl(R.futuro)}</div><div class="s">parcelas e faturas futuras</div></div>
+   <div class="card kp"><div class="l">Cartões</div><div class="v">${S.cartoes.length}</div><div class="s">${(()=>{const d=Object.values(R.porCartao).filter(p=>p.disp!=null);return d.length?'limite livre '+brl(r2(d.reduce((a,p)=>a+p.disp,0))):'limite não informado';})()}</div></div></div>
+  <div class="grid g2" style="margin-top:var(--space-4)">
+   <div class="card"><div class="ct">Próximos pagamentos</div>${prox||'<div class="empty" style="text-align:left">Nenhuma fatura a pagar agora.</div>'}</div>
+   <div class="card"><div class="ct">Já comprometido nos próximos meses</div>${meses.length?meses.map(([k,v])=>`<div class="ccbar"><span>${mlabel(k)}</span><i><b style="width:${Math.round(v/mx*100)}%"></b></i><span class="num">${brl(v)}</span></div>`).join(''):'<div class="empty" style="text-align:left">Nada comprometido para os próximos meses.</div>'}</div></div>
+  <div class="hdr" style="margin:var(--space-5) 0 var(--space-3);display:flex;align-items:center;gap:var(--space-2)"><h2 class="pg" style="font-size:17px;margin:0;flex:1">Seus cartões</h2><button class="btn sm" data-ccnovo>+ Cadastrar cartão</button></div>
+  ${S.cartoes.length?`<div class="cctiles">${tiles}</div>`:'<div class="card empty">Nenhum cartão cadastrado ainda. Toque em “+ Cadastrar cartão” ou lance uma saída escolhendo “Cartão de crédito”.</div>'}
+  ${ccSel?ccDetalhe(ccCard(ccSel),R.porCartao[ccSel]):''}`;};
+function ccDetalhe(c,p){const L=p.L,h=todayISO(),ativos=S.ccompras.filter(x=>x.cartao===c.id&&x.parc>1&&ccDuesCompra(c,x).slice(-1)[0]>=h),compras=S.ccompras.filter(x=>x.cartao===c.id).sort((a,b)=>b.data.localeCompare(a.data)||(b.em||0)-(a.em||0));
+  const prox=L.find(f=>f.st==='futura'),at=p.atual;
+  const fat=f=>`<details class="ccfat" ${f===at?'open':''}><summary><span><b>Vence ${fmtD(f.due)}</b><small class="cs">fecha ${fmtD(f.close).slice(0,5)} · ${f.itens.length} ${f.itens.length===1?'item':'itens'}</small></span>${ccChip(f.st)}<span class="num">${brl(f.total)}</span></summary>
+    ${f.itens.map(({x,i,v})=>`<div class="bill"><span class="nm">${esc(x.d)}${x.parc>1?` <span class="tag">${i+1}/${x.parc}</span>`:''}<small class="cs" style="display:block">${fmtD(x.data)} · ${esc(x.cat)}</small></span><span class="num">${brl(v)}</span></div>`).join('')}
+    ${f.pagos.map(({x})=>`<div class="bill pgl"><span class="nm">Pagamento em ${fmtD(x.data)||mlabel(x.k)}</span><span class="num pos">− ${brl(x.v)}</span><button class="btn sm" data-ccdesfaz="${esc(x.id)}">Desfazer</button></div>`).join('')}
+    ${f.pend>0.004&&f.st!=='futura'?`<div class="row" style="margin-top:var(--space-2)"><button class="btn sm pri" data-ccpagar="${esc(c.id)}|${f.due}">Pagar ${brl(f.pend)}</button></div>`:f.pend>0.004?`<div class="row" style="margin-top:var(--space-2)"><button class="btn sm" data-ccpagar="${esc(c.id)}|${f.due}">Adiantar pagamento</button></div>`:''}</details>`;
+  return `<div class="card ccdet" id="ccdet" style="margin-top:var(--space-4)"><div class="ccdet-h"><div><span class="cs">${esc(c.banco)}</span><h2 class="pg" style="font-size:20px;margin:2px 0 0">${esc(c.nome)}</h2></div>
+    <div class="row"><button class="btn sm" data-cced="${esc(c.id)}">Editar cartão</button><button class="btn sm" data-ccdel="${esc(c.id)}">Apagar</button></div></div>
+   <div class="ccinfo"><div><span class="cs">Limite total</span><b>${c.limite?brl(c.limite):'—'}</b></div><div><span class="cs">Limite disponível</span><b>${c.limite?brl(p.disp):'—'}</b></div><div><span class="cs">Fecha todo dia</span><b>${c.fecha}</b></div><div><span class="cs">Vence todo dia</span><b>${c.venc}</b></div>
+    <div><span class="cs">Fatura atual</span><b>${at?brl(at.total)+' · '+fmtD(at.due).slice(0,5):'—'}</b></div><div><span class="cs">Próxima fatura</span><b>${prox?brl(prox.total)+' · '+fmtD(prox.due).slice(0,5):'—'}</b></div></div>
+   <h3 class="cch">Faturas</h3>${L.length?L.slice().reverse().map(fat).join(''):'<div class="cs">Nenhuma fatura ainda.</div>'}
+   <h3 class="cch">Parcelamentos ativos</h3>${ativos.length?ativos.map(x=>{const ds=ccDuesCompra(c,x),pagas=ds.filter(D=>D<h).length;return `<div class="bill"><span class="nm">${esc(x.d)}<small class="cs" style="display:block">${x.parc}x de ${brl(ccParcelas(x)[0])} · faltam ${x.parc-pagas} · última em ${fmtD(ds.slice(-1)[0]).slice(3)}</small></span><span class="num">${brl(x.v)}</span></div>`;}).join(''):'<div class="cs">Nenhum parcelamento em andamento.</div>'}
+   <h3 class="cch">Histórico de compras</h3>${compras.length?compras.map(x=>`<div class="bill"><span class="nm">${esc(x.d)}${x.parc>1?` <span class="tag">${x.parc}x</span>`:''}<small class="cs" style="display:block">${fmtD(x.data)} · ${esc(x.cat)}${x.fat?' · fatura escolhida à mão':''}</small></span><span class="num">${brl(x.v)}</span><button class="ed" data-cccompra="${esc(x.id)}" title="Editar" aria-label="Editar ${esc(x.d)}">✎</button><button class="x" data-ccapaga="${esc(x.id)}" title="Apagar" aria-label="Apagar ${esc(x.d)}">✕</button></div>`).join(''):'<div class="cs">Nenhuma compra ainda.</div>'}</div>`;}
+/* ---------- Contas: aba "Cartões de crédito" ---------- */
+function viewFaturasPend(){const R=ccResumo(),fut=[];for(const c of S.cartoes)for(const f of R.porCartao[c.id].L)if(f.st==='futura'&&f.pend>0)fut.push(f);fut.sort((a,b)=>a.due.localeCompare(b.due));
+  const linha=(f,pagar)=>`<div class="ccl"><span><b>${esc(f.c.nome)}</b><small class="cs">Vencimento ${fmtD(f.due)} · ${ccChip(f.st)}${f.pago>0?' · pago '+brl(f.pago):''}</small></span><span class="num neg">${brl(f.pend)}</span>${pagar?`<button class="btn sm pri" data-ccpagar="${esc(f.c.id)}|${f.due}">Pagar</button>`:''}</div>`;
+  return `<div class="grid g3"><div class="card kp"><div class="l">Faturas a pagar</div><div class="v neg">${brl(R.aberto)}</div><div class="s">${R.prox.length} ${R.prox.length===1?'fatura':'faturas'}</div></div>
+   <div class="card kp"><div class="l">Pagas em ${todayISO().slice(0,4)}</div><div class="v pos">${brl(R.pagas)}</div><div class="s">já saíram do saldo</div></div>
+   <div class="card kp"><div class="l">Próximos meses</div><div class="v">${brl(R.futuro)}</div><div class="s">já comprometido</div></div></div>
+  <div class="card" style="margin-top:var(--space-4)"><div class="ct">Faturas pendentes, por vencimento</div>${R.prox.length?R.prox.map(f=>linha(f,true)).join(''):'<div class="empty" style="text-align:left">Nenhuma fatura a pagar agora.</div>'}
+   <p class="cs" style="margin-top:var(--space-3);line-height:1.6">O app <b>nunca paga sozinho</b>: no vencimento ele só avisa. O saldo diminui quando você toca em <b>Pagar</b> e confirma.</p></div>
+  ${fut.length?`<div class="card" style="margin-top:var(--space-4)"><div class="ct">Faturas futuras (parcelas e compras já lançadas)</div>${fut.slice(0,12).map(f=>linha(f,false)).join('')}</div>`:''}
+  <div class="row" style="margin-top:var(--space-3)"><button class="btn" data-nav="cartoes">Ver cartões em detalhe</button><button class="btn" data-ccnovo>+ Cadastrar cartão</button></div>`;}
+{const _vc=VIEWS.contas;VIEWS.contas=()=>{const ct=contasTab;let h=_vc();
+  const tab=`<button class="${ct==='cartoes'?'on':''}" data-ctab="cartoes">Cartões de crédito</button>`;h=h.replace(/(data-ctab="receber">[^<]*<\/button>)/,'$1'+tab);
+  if(ct==='cartoes'){contasTab='cartoes';const i=h.indexOf('</div></div>',h.indexOf('data-ctab="cartoes"'))+12;h=h.slice(0,i).replace('class="on" data-ctab="mes"','class="" data-ctab="mes"')+viewFaturasPend();}
+  return h;};}
+/* ---------- gastos por categoria passam a contar as compras do cartão ---------- */
+{const _vg=VIEWS.geral;VIEWS.geral=(...a)=>{let h=_vg(...a);const av=ccAvisoTopo();if(av){const i=h.indexOf('<div class="grid g3 dash">');if(i>=0)h=h.slice(0,i)+av+h.slice(i);}return h;};}
+/* ---------- cliques ---------- */
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-ccpagar],[data-ccver],[data-ccnovo],[data-cced],[data-ccdel],[data-cccompra],[data-ccapaga],[data-ccdesfaz]');if(!t)return;const d=t.dataset;e.preventDefault();
+  if(d.ccpagar){const [c,D]=d.ccpagar.split('|');return ccPagar(c,D);}
+  if(d.ccver){ccSel=ccSel===d.ccver?null:d.ccver;render();const el=document.getElementById('ccdet');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});return;}
+  if('ccnovo' in d)return ccModalCartao('Nubank',cid=>{ccSel=cid;go('cartoes');});
+  if(d.cced)return ccModalCartao(null,()=>render(),ccCard(d.cced));
+  if(d.ccdel){const c=ccCard(d.ccdel),n=S.ccompras.filter(x=>x.cartao===c.id).length;return confirmBox(`Apagar o cartão ${c.nome}${n?' e as '+n+' compras lançadas nele':''}? Os pagamentos de fatura já feitos continuam no Fluxo de caixa.`,'Apagar cartão',()=>{S.cartoes=S.cartoes.filter(x=>x!==c);S.ccompras=S.ccompras.filter(x=>x.cartao!==c.id);ccSel=null;save();render();toast('Cartão apagado');});}
+  if(d.cccompra)return ccEditCompra(d.cccompra);
+  if(d.ccapaga)return ccApagaCompra(d.ccapaga);
+  if(d.ccdesfaz)return ccDesfazPg(d.ccdesfaz);},true);
+/* ---------- avisos de vencimento (uma vez por dia neste aparelho) ---------- */
+function ccConfere(){if(!S||!S.cartoes||!S.cartoes.length||document.documentElement.classList.contains('deslogado'))return;const h=todayISO();
+  for(const f of ccResumo().prox){const d=diaN(f.due)-diaN(h),k='cc:'+f.c.id+':'+f.due+':'+(d<0?'v':d===0?'h':'a');if(d>1||agAvisado.tem(k))continue;agAvisado.pon(k);
+    agNotifica('Fatura '+f.c.nome,(d<0?'Venceu em '+fmtD(f.due):d===0?'Vence hoje':'Vence amanhã')+' · '+brl(f.pend)+' — abra o app para confirmar o pagamento');}}
+setTimeout(ccConfere,2500);setInterval(ccConfere,60000);
+/* ---------- últimos lançamentos também mostram compras no cartão ---------- */
+{const _u=ultimos;ultimos=function(){const r=_u();let best=null;for(const x of (S.ccompras||[]))if(x.em&&!x.ini&&(!best||x.em>best.em))best=x;
+  if(best&&(!r.s||!r.s.x.em||best.em>r.s.x.em)){const c=ccCard(best.cartao);r.s={x:{d:best.d+' · cartão '+(c?c.nome:''),v:best.v,em:best.em,por:best.por,cat:best.cat,data:best.data},k:ccYM(best.data)};}return r;};}
+/* ---------- ajuda ---------- */
+AJUDA.cartoes=['Cartões de crédito',`<p>Aqui você controla os cartões. A regra é simples: <b>compra no cartão não sai do saldo na hora</b>. Ela entra na fatura. O saldo só diminui quando você <b>paga a fatura</b> e confirma.</p>
+ <h4>Lançar uma compra no cartão</h4><ol><li>Toque em <b>+</b> e escolha <b>Saída</b>.</li><li>Em <b>Forma de pagamento</b>, escolha <b>Cartão de crédito</b>.</li><li>Escolha o cartão. Se ainda não cadastrou, escolha o banco na lista: o app pede, uma vez só, o dia de fechamento, o dia de vencimento e a data do próximo vencimento.</li><li>Escolha <b>À vista</b> ou <b>Parcelado</b> (e em quantas vezes).</li><li>O app mostra em qual fatura a compra vai cair. Se precisar, dá para escolher outra fatura só para essa compra.</li></ol>
+ <h4>Pagar a fatura</h4><ul><li>Toque em <b>Pagar</b> na fatura. Confira o valor, a data e de onde sai o dinheiro e confirme.</li><li>Entra <b>uma saída</b> no Fluxo de caixa (categoria “Fatura do cartão”) e o saldo diminui.</li><li>Pode pagar só uma parte: o resto continua pendente.</li><li>O app <b>nunca paga sozinho</b>. No dia do vencimento ele só avisa.</li><li>Pagou errado? Abra o cartão, a fatura, e toque em <b>Desfazer</b>.</li></ul>
+ <h4>Onde mais aparece</h4><ul><li><b>Visão geral</b>: quadro “Cartões de crédito” e aviso no topo quando uma fatura vence em até 3 dias.</li><li><b>Contas → Cartões de crédito</b>: faturas pendentes por vencimento.</li><li><b>Para onde foi o dinheiro</b>: as compras do cartão entram por categoria no mês da compra (cada parcela no seu mês). O pagamento da fatura não entra de novo, para não contar duas vezes.</li></ul>${typeof SALVA_AJUDA!=='undefined'?SALVA_AJUDA:''}`];
+
+/* ---------- aparência ---------- */
+(()=>{const st=document.createElement('style');st.textContent=`
+.f-cred{display:none!important}
+.f-cc .segctl button.on,.ccform .segctl button.on{background:var(--panel);box-shadow:var(--shadow);font-weight:600}
+.f-cc .cc-campos{margin-top:var(--space-2)}
+.ccl{display:flex;align-items:center;gap:var(--space-2);padding:10px 0;border-top:1px solid var(--line)}.ccl:first-of-type{border-top:0}
+.ccl>span:first-child{flex:1;min-width:0}.ccl b{display:block;font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ccl small{display:block;font-size:11.5px;margin-top:2px}
+.ccl .num{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ccprox{margin-top:var(--space-2)}
+.ccaviso{display:flex;flex-direction:column;gap:var(--space-2);margin-bottom:var(--space-3)}
+.cca{display:flex;align-items:center;gap:var(--space-3);padding:10px 14px;border-radius:14px;background:var(--blue-soft);color:var(--text);font-size:13.5px}
+.cca.a{background:var(--amber-soft)}.cca.r{background:var(--red-soft)}.cca>span{flex:1}.cca .ill{position:static;width:34px;height:34px;flex:none}
+.cctiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--space-3)}
+.cct{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;font:inherit;color:var(--text);cursor:pointer;padding:var(--space-3);border-radius:16px;border:1px solid var(--line);
+ background:linear-gradient(135deg,var(--brand-soft),var(--panel) 70%);box-shadow:var(--shadow);min-height:150px}
+.cct.sel{outline:2px solid #0abab5;outline-offset:2px}.cct-b{font-size:11.5px;font-weight:600;color:var(--brand-ink);text-transform:uppercase;letter-spacing:.04em}
+.cct-n{font-size:15px}.cct-v{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:auto}
+.cct-lim{display:block;width:100%;height:6px;border-radius:99px;background:var(--soft);overflow:hidden;margin-top:4px}.cct-lim i{display:block;height:100%;background:#0abab5;border-radius:99px}
+.ccbar{display:grid;grid-template-columns:120px 1fr auto;align-items:center;gap:var(--space-2);padding:6px 0;font-size:13px}
+.ccbar i{display:block;height:10px;border-radius:99px;background:var(--soft);overflow:hidden}.ccbar i b{display:block;height:100%;background:var(--amber);border-radius:99px}
+.ccdet-h{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap}
+.ccinfo{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--space-2);margin:var(--space-3) 0}
+.ccinfo>div,.ccpg-res>div{background:var(--soft);border-radius:12px;padding:10px 12px}.ccinfo span,.ccpg-res span{display:block;font-size:11.5px}.ccinfo b,.ccpg-res b{font-size:14.5px;font-variant-numeric:tabular-nums}
+.ccpg-res{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-2);margin-bottom:var(--space-3)}
+.cch{font-size:14px;margin:var(--space-4) 0 var(--space-2)}
+.ccfat{border:1px solid var(--line);border-radius:12px;padding:4px 12px;margin-bottom:var(--space-2)}
+.ccfat summary{display:flex;align-items:center;gap:var(--space-2);cursor:pointer;padding:8px 0;list-style:none}.ccfat summary::-webkit-details-marker{display:none}
+.ccfat summary>span:first-child{flex:1}.ccfat summary b{display:block;font-size:13.5px}.ccfat summary small{font-size:11.5px}.ccfat summary .num{font-weight:700;font-variant-numeric:tabular-nums}
+.ccfat .bill .num,.ccdet .bill .num{font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:auto}.ccdet .bill .ed,.ccdet .bill .x{opacity:1}
+@media (max-width:700px){.ccpg-res{grid-template-columns:1fr 1fr 1fr}.ccbar{grid-template-columns:84px 1fr auto}.cctiles{grid-template-columns:1fr}.cct{min-height:0}.cca{font-size:13px;padding:10px 12px}}
+`;document.head.appendChild(st);})();
+
+
+function iniciarApp(){document.documentElement.classList.remove('deslogado');document.getElementById('auth').innerHTML='';
+  if(load())start();else{S=normalize({meses:{}});render();welcome();}}
 async function authInicio(){
   if(!(window.crypto&&crypto.subtle)){document.getElementById('auth').innerHTML='<div class="au-in"><h1>Stay Rich</h1><p class="au-note" style="color:#fff">Este navegador não permite guardar os dados com segurança. Abra pelo Safari ou Chrome, no endereço https.</p></div>';return;}
   if(await CT.retomar())iniciarApp();else authTela();}
