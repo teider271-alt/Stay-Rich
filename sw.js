@@ -2,12 +2,12 @@
 // Cada publicação gera um sw.js diferente (versão abaixo). O app pergunta ao abrir e ao voltar
 // para a tela se há sw.js novo; o novo baixa tudo em segundo plano, espera, e só assume quando
 // a pessoa toca em "Atualizar" (mensagem 'atualizar'). Assim nunca mistura versão velha e nova.
-const VERSAO='stayrich2-50ce2ffb51',ROTULO='2026.12.01e · 50ce2ff';
+const VERSAO='stayrich2-f936433103',ROTULO='2026.12.01f · f936433';
 const ARQ=['./','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','pdfjs-lib.js','pdfjs-wk.js'];
 self.addEventListener('install',e=>{e.waitUntil((async()=>{
   const c=await caches.open(VERSAO);
   // baixa direto do servidor (sem cache do navegador/CDN), para não guardar a versão antiga por engano
-  await Promise.all(ARQ.map(async u=>{const r=await fetch(new Request(u+(u.includes('?')?'&':'?')+'v=50ce2ffb51',{cache:'reload'}));
+  await Promise.all(ARQ.map(async u=>{const r=await fetch(new Request(u+(u.includes('?')?'&':'?')+'v=f936433103',{cache:'reload'}));
     if(!r.ok)throw new Error(u+' '+r.status);await c.put(u,r);}));
   // primeira instalação (ou vindo do sw.js antigo, que não sabe mostrar o aviso): assume já.
   // Atualização normal: espera a pessoa tocar em "Atualizar".

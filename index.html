@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.12.01e · 50ce2ff">
+<meta name="stayrich-versao" content="2026.12.01f · f936433">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -3487,6 +3487,61 @@ AJUDA.lote=['Editar vários de uma vez',`<h4>Como usar</h4><ul><li>Escolha o tip
 .lt-d b .ccl-ic,.lt-d>.ccl-ic{display:inline-block}
 .lt-row .num{white-space:nowrap;font-variant-numeric:tabular-nums}
 @media (max-width:700px){.lt-filtros .segctl{width:100%}.lt-filtros .segctl button{flex:1;padding-left:4px;padding-right:4px;font-size:13px}.lt-mes{flex:1}.lt-busca{min-width:0;width:100%}.lt-row{padding:12px}.lt-acts .btn{flex:1 1 auto}.cchead-b{width:100%}.cchead-b .btn{flex:1}.lt-barra{top:0}}
+`;document.head.appendChild(st);})();
+/* ===================== CARTÕES: detalhe limpo (uma fatura por vez) + edição em lote na fatura ===================== */
+const CCF={};/* fatura escolhida por cartão: id -> vencimento */
+function ccFatPadrao(L){return L.find(f=>f.st==='aberta')||L.find(f=>f.st==='futura')||L.find(f=>f.pend>0.004)||L[L.length-1];}
+ccDetalhe=function(c,p){const L=p.L;let f=L.find(x=>x.due===CCF[c.id]);if(!f){f=ccFatPadrao(L);if(f)CCF[c.id]=f.due;}
+  const ym=D=>ccYM(D),lb=D=>mshort(ym(D))+'/'+ym(D).slice(2,4);
+  const chips=L.map(x=>`<button class="ccf-chip ${x===f?'on':''} st-${x.st}" data-ccfsel="${esc(c.id)}|${x.due}" aria-pressed="${x===f}"><b>${lb(x.due)}</b><small>${brl(x.total)}</small></button>`).join('');
+  const sel=[...LT.sel].filter(k=>k.startsWith('cc|')),itens=f?f.itens.filter(({x})=>!x.ini):[],todos=itens.length&&itens.every(({x})=>LT.sel.has('cc|'+x.id));
+  const corpo=!f?'<div class="empty" style="text-align:left">Nenhuma fatura ainda. As compras lançadas neste cartão aparecem aqui.</div>':`
+   <div class="ccf-res"><div><span class="cs">Fatura de ${mname(ym(f.due))}</span><b class="ccf-tot">${brl(f.total)}</b><span class="cs">fecha ${fmtD(f.close).slice(0,5)} · vence ${fmtD(f.due)}</span></div>
+    <div class="ccf-st">${ccChip(f.st)}${f.pago>0.004?`<span class="cs">pago ${brl(f.pago)}</span>`:''}
+     ${f.pend>0.004&&f.st!=='futura'?`<button class="btn sm pri" data-ccpagar="${esc(c.id)}|${f.due}">Pagar ${brl(f.pend)}</button>`:f.pend>0.004?`<button class="btn sm" data-ccpagar="${esc(c.id)}|${f.due}">Adiantar pagamento</button>`:''}</div></div>
+   ${itens.length?`<div class="ccf-bar">${ccFatBarra()}</div>
+   <label class="lt-row lt-head"><input type="checkbox" data-ccfall="${esc(c.id)}|${f.due}" ${todos?'checked':''}><span>Selecionar todos <small class="cs">(${itens.length})</small></span></label>`:''}
+   ${f.itens.map(({x,i,v})=>`<div class="lt-row ccf-it ${LT.sel.has('cc|'+x.id)?'on':''}">${x.ini?'<span class="ccf-sp"></span>':`<input type="checkbox" data-ccfk="${esc(x.id)}" aria-label="Selecionar ${esc(x.d)}" ${LT.sel.has('cc|'+x.id)?'checked':''}>`}
+     <span class="lt-d"><b>${esc(x.d)}${x.parc>1?` <span class="tag">${i+1}/${x.parc}</span>`:''}</b><small class="cs">${fmtD(x.data)} · ${esc(x.cat)}</small></span><span class="num">${brl(v)}</span>
+     <button class="ed" data-cccompra="${esc(x.id)}" title="Editar" aria-label="Editar ${esc(x.d)}">✎</button><button class="x" data-ccapaga="${esc(x.id)}" title="Apagar" aria-label="Apagar ${esc(x.d)}">✕</button></div>`).join('')||'<div class="cs" style="padding:12px 4px">Nenhuma compra nesta fatura.</div>'}
+   ${f.pagos.map(({x})=>`<div class="lt-row ccf-pg"><span class="ccf-sp"></span><span class="lt-d"><b>Pagamento</b><small class="cs">${fmtD(x.data)||mlabel(x.k)}</small></span><span class="num pos">− ${brl(x.v)}</span><button class="btn sm" data-ccdesfaz="${esc(x.id)}">Desfazer</button></div>`).join('')}`;
+  return `<div class="card ccdet" id="ccdet" style="margin-top:var(--space-4)">
+   <div class="ccdet-h"><div class="ccdet-v">${ccVisual(c,{mini:true})}</div><div style="flex:1;min-width:0"><span class="cs">${esc(c.banco)}</span><h2 class="pg" style="font-size:20px;margin:2px 0 0">${esc(c.nome)}</h2>
+     <small class="cs">Fecha dia ${c.fecha} · vence dia ${c.venc}${c.limite?' · livre '+brl(p.disp):''}</small></div>
+    <div class="row"><button class="btn sm" data-cced="${esc(c.id)}">Editar cartão</button><button class="btn sm" data-ccdel="${esc(c.id)}">Apagar</button></div></div>
+   ${L.length?`<div class="ccf-chips" role="tablist" aria-label="Escolha a fatura">${chips}</div>`:''}${corpo}</div>`;};
+function ccFatBarra(){const ks=[...LT.sel].filter(k=>k.startsWith('cc|'));if(!ks.length)return '<span class="cs">Marque compras para mudar várias de uma vez.</span>';
+  const xs=ks.map(k=>S.ccompras.find(y=>y.id===k.slice(3))).filter(Boolean),B=(a,l,x='')=>`<button class="btn sm ${x}" data-ccfa="${a}">${l}</button>`;
+  return `<div class="lt-n"><b>${xs.length} ${xs.length===1?'compra selecionada':'compras selecionadas'}</b><button class="linkx" data-ccflimpa>limpar</button></div>
+   <div class="lt-acts">${B('fat','1º vencimento','pri')}${B('trocacc','Trocar cartão')}${B('parc','Parcelas')}${B('cat','Categoria')}${B('data','Data da compra')}${B('apagar','Apagar','lt-red')}</div>`;}
+function ccFatAtualiza(){const b=document.querySelector('.ccf-bar');if(b)b.innerHTML=ccFatBarra();
+  document.querySelectorAll('[data-ccfk]').forEach(i=>{i.checked=LT.sel.has('cc|'+i.dataset.ccfk);i.closest('.lt-row').classList.toggle('on',i.checked);});
+  const a=document.querySelector('[data-ccfall]');if(a){const ids=[...document.querySelectorAll('[data-ccfk]')].map(i=>i.dataset.ccfk);a.checked=ids.length&&ids.every(id=>LT.sel.has('cc|'+id));}}
+const ccFatPrep=()=>{if(LT.t!=='cc'){LT.t='cc';LT.sel.clear();}};
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-ccfsel],[data-ccfa],[data-ccflimpa]');if(!t)return;const ds=t.dataset;
+  if(ds.ccfsel){const [cid,D]=ds.ccfsel.split('|');CCF[cid]=D;LT.sel.clear();const y=window.scrollY,m=document.getElementById('main'),st=m&&m.scrollTop;render();if(m)m.scrollTop=st;window.scrollTo(0,y);
+    const on=document.querySelector('.ccf-chip.on');if(on)on.scrollIntoView({block:'nearest',inline:'center'});return;}
+  if(ds.ccflimpa!=null){LT.sel.clear();return ccFatAtualiza();}
+  if(ds.ccfa){const mes=LT.mes,q=LT.q;LT.t='cc';LT.mes='todos';LT.q='';try{ltAcao(ds.ccfa);}finally{LT.mes=mes;LT.q=q;}}},true);
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches)return;
+  if(t.matches('[data-ccfk]')){ccFatPrep();t.checked?LT.sel.add('cc|'+t.dataset.ccfk):LT.sel.delete('cc|'+t.dataset.ccfk);return ccFatAtualiza();}
+  if(t.matches('[data-ccfall]')){ccFatPrep();document.querySelectorAll('[data-ccfk]').forEach(i=>t.checked?LT.sel.add('cc|'+i.dataset.ccfk):LT.sel.delete('cc|'+i.dataset.ccfk));return ccFatAtualiza();}});
+/* ao sair da tela de cartões, a seleção da fatura não vai junto para outras telas */
+{const _go=go;go=function(v){if(v!=='cartoes'&&v!=='lote'&&LT.t==='cc')LT.sel.clear();return _go.apply(this,arguments);};}
+(()=>{const st=document.createElement('style');st.textContent=`
+.ccf-chips{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 10px;margin:var(--space-3) 0 var(--space-2);scrollbar-width:none}.ccf-chips::-webkit-scrollbar{display:none}
+.ccf-chip{flex:none;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:78px;padding:8px 10px;border-radius:12px;border:1px solid var(--line,#e3e6ec);background:var(--panel);font:inherit;color:var(--text);cursor:pointer;position:relative}
+.ccf-chip b{font-size:13px;text-transform:capitalize}.ccf-chip small{font-size:11px;color:var(--muted,#667);font-variant-numeric:tabular-nums}
+.ccf-chip:after{content:"";position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:transparent}
+.ccf-chip.st-vencida:after{background:var(--red,#d33)}.ccf-chip.st-fechada:after,.ccf-chip.st-parcial:after{background:#f0a500}.ccf-chip.st-aberta:after{background:#0abab5}.ccf-chip.st-paga:after{background:#27b866}
+.ccf-chip.on{background:var(--brand-soft,#e7f8f7);border-color:#0abab5;box-shadow:0 0 0 1px #0abab5}
+.ccf-res{display:flex;justify-content:space-between;align-items:flex-end;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-2) 2px var(--space-3);border-bottom:1px solid var(--line,#eef0f3)}
+.ccf-res>div:first-child{display:flex;flex-direction:column;gap:2px}.ccf-tot{font-size:28px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.15}
+.ccf-st{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ccf-bar{position:sticky;top:0;z-index:3;background:var(--panel);padding:10px 0 8px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line,#eef0f3)}
+.ccdet .lt-row{padding:10px 4px}.ccf-it .ed,.ccf-pg .btn{flex:none}.ccf-sp{width:20px;flex:none}
+.ccdet .ccdet-h{display:flex;gap:var(--space-3);flex-wrap:wrap}
+@media (max-width:700px){.ccdet .ccdet-h .row{width:100%}.ccdet .ccdet-h .row .btn{flex:1}.ccf-tot{font-size:26px}.ccf-res .ccf-st{width:100%}.ccf-st .btn{margin-left:auto}}
 `;document.head.appendChild(st);})();
 function iniciarApp(){document.documentElement.classList.remove('deslogado');document.getElementById('auth').innerHTML='';
   if(load())start();else{S=normalize({meses:{}});render();welcome();}}
