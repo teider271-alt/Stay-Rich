@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.12.01d · 459e957">
+<meta name="stayrich-versao" content="2026.12.01e · 50ce2ff">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -3316,6 +3316,12 @@ function ccConvDados(o){const [t,k,id]=o,m=S.meses[k];if(!m)return null;
   if(g){const cs=parcContas(g.id);return {t:'c',g,d:g.nome||c.nome,v:r2(sum(cs)),parc:cs.length,data:dt(cs[0].mes,cs[0].dia),cat:guessCat(g.nome||c.nome,'s'),
     resumo:`a conta parcelada “${g.nome||c.nome||'sem nome'}” (${cs.length} ${cs.length===1?'parcela':'parcelas'} de ${brl(g.v)} no app${g.jaPagas?`; as ${g.jaPagas} já pagas antes não entram`:''})`};}
   return {t:'c',c,k,d:c.nome,v:c.v,parc:1,data:dt(k,c.dia),cat:guessCat(c.nome,'s'),resumo:`a conta “${c.nome||'sem nome'}” de ${brl(c.v)}`};}
+/* tira o lançamento do caixa / das contas (usado ao passar para o cartão) */
+function ccConvTira(o,D){
+  if(D.t==='s')removeLanc(o[2]);
+  else if(D.g){for(const mm of Object.values(S.meses)){mm.contas.filter(x=>x.grupo===D.g.id).forEach(x=>{if(x.saidaId)removeLanc(x.saidaId);});mm.contas=mm.contas.filter(x=>x.grupo!==D.g.id);}
+    S.parcelamentos=S.parcelamentos.filter(g=>g.id!==D.g.id);}
+  else{if(D.c.saidaId)removeLanc(D.c.saidaId);const mm=S.meses[D.k];if(mm)mm.contas=mm.contas.filter(x=>x.id!==D.c.id);}}
 function ccConverter(o){const D=ccConvDados(o);if(!D)return toast('Este lançamento não pode ir para o cartão');
   const cs=cats('s').filter(c=>c!==CC_CAT_INI&&c!=='Fatura do cartão');if(!cs.includes(D.cat))D.cat=cs.includes('Outros')?'Outros':cs[0];
   const {bg,close}=openModal(`<form class="modal ccconv" style="width:480px" autocomplete="off"><h3>Passar para o cartão de crédito</h3>
@@ -3346,11 +3352,7 @@ function ccConverter(o){const D=ccConvDados(o);if(!D)return toast('Este lançame
   f.onsubmit=e=>{e.preventDefault();const c=ccCard(sel.value),v=parseV(f.v.value),dt=f.data.value;
     if(!c)return toast('Escolha o cartão');if(isNaN(v)||v<=0)return toast('Confira o valor');if(!ccIso(dt))return toast('Informe a data da compra');
     const nova={id:uid(),cartao:c.id,data:dt,v:r2(v),d:(f.d.value.trim()||D.d||'Compra').slice(0,80),cat:f.cat.value,parc:nParc(),em:Date.now(),por:NATIVE?'mac':'cel'};
-    /* tira do caixa / das contas */
-    if(D.t==='s')removeLanc(o[2]);
-    else if(D.g){for(const mm of Object.values(S.meses)){mm.contas.filter(x=>x.grupo===D.g.id).forEach(x=>{if(x.saidaId)removeLanc(x.saidaId);});mm.contas=mm.contas.filter(x=>x.grupo!==D.g.id);}
-      S.parcelamentos=S.parcelamentos.filter(g=>g.id!==D.g.id);}
-    else{if(D.c.saidaId)removeLanc(D.c.saidaId);const mm=S.meses[D.k];mm.contas=mm.contas.filter(x=>x.id!==D.c.id);}
+    ccConvTira(o,D);
     S.ccompras.push(nova);save();close();render();
     const ds=ccDuesCompra(c,nova);toast(`Passou para o ${c.nome}${nova.parc>1?' em '+nova.parc+'x':''} — fatura de ${fmtD(ds[0]).slice(0,5)}. O saldo foi corrigido ✓`);};}
 /* botão "Foi no cartão de crédito?" dentro de Editar gasto e Editar conta */
@@ -3366,6 +3368,125 @@ function ccConverter(o){const D=ccConvDados(o);if(!D)return toast('Este lançame
 .cv-go{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:12px 14px;border-radius:14px;background:var(--brand-soft,#e7f8f7);border:1px solid var(--brand-line,#9fdcd9);color:var(--text);height:auto}
 .cv-go svg{width:22px;height:22px;flex:none;color:var(--brand-ink,#067e7a);fill:none;stroke:currentColor;stroke-width:1.8}
 .cv-go span{flex:1;display:flex;flex-direction:column;gap:2px}.cv-go small{color:var(--muted,#667);font-weight:400;font-size:12px}.cv-go .cv-ch{flex:none;font-size:22px;color:var(--brand-ink,#067e7a)}
+`;document.head.appendChild(st);})();
+/* ===================== EDITAR EM LOTE (saídas, contas e compras no cartão) ===================== */
+const LT={t:'s',mes:null,sel:new Set(),volta:'fluxo',q:''};
+const LT_TIPOS=[['s','Saídas'],['c','Contas'],['cc','Compras no cartão']];
+function ltMeses(){const ks=new Set(allKeys().filter(k=>S.meses[k]&&(S.meses[k].saidas.length||S.meses[k].contas.length)));S.ccompras.forEach(x=>{if(!x.ini&&ccIso(x.data))ks.add(x.data.slice(0,7));});return [...ks].sort().reverse();}
+function ltItens(){const ks=LT.mes==='todos'?allKeys():[LT.mes],q=norm(LT.q||''),L=[];
+  if(LT.t==='s')for(const k of ks){const m=S.meses[k];if(!m)continue;m.saidas.forEach(x=>{if(x.pgfat)return;L.push({key:k+'|'+x.id,k,id:x.id,d:x.d||'Sem descrição',v:x.v,sub:x.cat||'',data:ccIso(x.data)?x.data:'',ord:x.data||k});});}
+  if(LT.t==='c')for(const k of ks){const m=S.meses[k];if(!m)continue;m.contas.forEach(c=>{const g=c.grupo&&grupo(c.grupo);
+    L.push({key:k+'|'+c.id,k,id:c.id,d:c.nome||'Conta sem nome',v:c.v,sub:(g?`Parcela ${c.n}/${g.total}`:'Conta')+(c.pago?' · paga':''),data:k+'-'+z2(Math.min(c.dia||1,diasNoMes(k))),ord:k+'-'+z2(c.dia||1)});});}
+  if(LT.t==='cc')S.ccompras.forEach(x=>{if(x.ini||(LT.mes!=='todos'&&!String(x.data).startsWith(LT.mes)))return;const c=ccCard(x.cartao);
+    L.push({key:'cc|'+x.id,id:x.id,d:x.d||'Compra',v:x.v,sub:(c?c.nome:'Cartão apagado')+(x.parc>1?' · '+x.parc+'x':' · à vista')+(x.fat?' · fatura '+fmtD(x.fat).slice(0,5):''),data:x.data,ord:x.data,cor:c?ccCor(c):null});});
+  return L.filter(x=>!q||norm(x.d+' '+x.sub).includes(q)).sort((a,b)=>a.ord<b.ord?1:a.ord>b.ord?-1:0);}
+function ltAbrir(t,volta){LT.t=t;LT.volta=volta||view;LT.sel.clear();LT.q='';if(!LT.mes||(LT.mes!=='todos'&&!S.meses[LT.mes]))LT.mes=cur;go('lote');}
+const ltSel=()=>ltItens().filter(x=>LT.sel.has(x.key));
+VIEWS.lote=()=>{const L=ltItens(),ms=ltMeses();if(LT.mes!=='todos'&&!ms.includes(LT.mes))ms.unshift(LT.mes);
+  [...LT.sel].forEach(k=>{if(!L.some(x=>x.key===k))LT.sel.delete(k);});
+  const todos=L.length&&L.every(x=>LT.sel.has(x.key));
+  return `<div class="lt-top"><button class="btn sm" data-ltvolta>‹ Voltar</button></div>
+  <h1 class="pg">Editar vários de uma vez</h1><div class="pgs">Marque os lançamentos e escolha o que fazer com todos juntos: passar para o cartão, trocar a data, a categoria, a fatura…</div>
+  <div class="lt-filtros"><div class="segctl lt-tipos">${LT_TIPOS.map(([k,l])=>`<button class="${LT.t===k?'on':''}" data-ltt="${k}">${l}</button>`).join('')}</div>
+   <select class="lt-mes" data-ltmes aria-label="Mês"><option value="todos" ${LT.mes==='todos'?'selected':''}>Todos os meses</option>${ms.map(k=>`<option value="${k}" ${k===LT.mes?'selected':''}>${mlabel(k)}</option>`).join('')}</select>
+   <input class="lt-busca" data-ltq type="search" placeholder="Buscar (ex.: mercado, Uber)" value="${esc(LT.q)}"></div>
+  <div class="lt-barra" aria-live="polite">${ltBarra()}</div>
+  <div class="card lt-lista">${L.length?`<label class="lt-row lt-head"><input type="checkbox" data-ltall ${todos?'checked':''}><span>Selecionar todos <small class="cs">(${L.length})</small></span><span class="num cs">${brl(sum(L))}</span></label>
+   ${L.map(x=>`<label class="lt-row ${LT.sel.has(x.key)?'on':''}"><input type="checkbox" data-ltk="${esc(x.key)}" ${LT.sel.has(x.key)?'checked':''}>
+    <span class="lt-d"><b>${x.cor?`<i class="ccl-ic" style="--a:${x.cor[1]};--b:${x.cor[2]}"></i>`:''}${esc(x.d)}</b><small class="cs">${esc(x.sub)}${x.data?' · '+fmtD(x.data):''}</small></span><span class="num neg">${brl(x.v)}</span></label>`).join('')}`
+   :`<div class="empty">Nada por aqui${LT.q?' com essa busca':''}. Troque o mês ou o tipo acima.</div>`}</div>`;};
+function ltBarra(){const s=ltSel(),n=s.length;if(!n)return `<span class="cs">Nenhum selecionado. Marque os itens abaixo.</span>`;
+  const B=(a,l,x='')=>`<button class="btn sm ${x}" data-lta="${a}">${l}</button>`;
+  const acts=LT.t==='s'?[B('cartao','💳 Passar para o cartão','pri'),B('cat','Categoria'),B('data','Data'),B('apagar','Apagar','lt-red')]
+    :LT.t==='c'?[B('cartao','💳 Passar para o cartão','pri'),B('dia','Dia de vencimento'),B('apagar','Apagar','lt-red')]
+    :[B('fat','1º vencimento (fatura)','pri'),B('trocacc','Trocar cartão'),B('parc','Parcelas'),B('cat','Categoria'),B('data','Data da compra'),B('apagar','Apagar','lt-red')];
+  return `<div class="lt-n"><b>${n} ${n===1?'selecionado':'selecionados'}</b><span class="cs">${brl(sum(s))}</span><button class="linkx" data-ltlimpa>limpar</button></div><div class="lt-acts">${acts.join('')}</div>`;}
+function ltAtualiza(){const b=document.querySelector('.lt-barra');if(b)b.innerHTML=ltBarra();const L=ltItens(),a=document.querySelector('[data-ltall]');if(a)a.checked=L.length&&L.every(x=>LT.sel.has(x.key));
+  document.querySelectorAll('[data-ltk]').forEach(i=>{i.checked=LT.sel.has(i.dataset.ltk);i.closest('.lt-row').classList.toggle('on',i.checked);});}
+/* janela com escolha de cartão (inclui "cadastrar cartão de…") */
+function ltModalCartao(titulo,texto,extra,ok,sel0){const {bg,close}=openModal(`<form class="modal lt-m" style="width:460px" autocomplete="off"><h3>${titulo}</h3><p class="cs" style="line-height:1.6;margin:0 0 var(--space-2)">${texto}</p>
+   <label for="lt-cc">Cartão</label><select id="lt-cc" name="cartao">${ccOpcoesCartao(sel0||(S.cartoes.length===1?S.cartoes[0].id:''))}</select>${extra||''}
+   <div class="cs lt-info" style="margin-top:var(--space-3);line-height:1.6;padding:10px 12px;border-radius:10px;background:var(--soft);display:none"></div>
+   <div class="acts"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">Aplicar</button></div></form>`);
+  const f=bg.querySelector('form'),sel=f.cartao;sel.dataset.ant=sel.value;
+  sel.onchange=()=>{if(sel.value.startsWith('novo:')){const banco=sel.value.slice(5);sel.value=sel.dataset.ant||'';ccModalCartao(banco,cid=>{sel.innerHTML=ccOpcoesCartao(cid);sel.value=cid;sel.dataset.ant=cid;sel.dispatchEvent(new Event('change'));});return;}sel.dataset.ant=sel.value;f.dispatchEvent(new Event('ltmuda'));};
+  f.onsubmit=e=>{e.preventDefault();const c=ccCard(sel.value);if(!c)return toast('Escolha o cartão');if(ok(c,f)!==false){close();}};return f;}
+/* opções de 1ª fatura para um cartão */
+function ltOpFat(c,sel){if(!c)return '<option value="">Automática (pela data de cada compra)</option>';const n0=ccIdx(c,todayISO());
+  return `<option value="">Automática (pela data de cada compra)</option>${[-2,-1,0,1,2,3,4,5,6,7,8,9,10,11].map(i=>{const D=ccDue(c,n0+i);return `<option value="${D}" ${D===sel?'selected':''}>Fatura que vence em ${fmtD(D)}</option>`;}).join('')}`;}
+function ltFim(msg){LT.sel.clear();save();render();toast(msg);}
+function ltAcao(a){const s=ltSel(),n=s.length;if(!n)return;const plural=n===1?'o lançamento':`os ${n} lançamentos`;
+  if(a==='apagar')return confirmBox(`Apagar ${plural} selecionado${n>1?'s':''}? ${LT.t==='cc'?'As compras saem das faturas.':'Se algum já estava pago, o valor volta para o saldo.'}`,'Apagar',()=>{
+    if(LT.t==='cc')S.ccompras=S.ccompras.filter(x=>!s.some(y=>y.id===x.id));
+    if(LT.t==='s')s.forEach(x=>{removeLanc(x.id);for(const m of Object.values(S.meses))m.contas.forEach(c=>{if(c.saidaId===x.id){c.saidaId=null;c.pago=false;}});
+      S.porquinho=S.porquinho.filter(p=>p.lancId!==x.id);S.dividas.forEach(d=>{d.pags=d.pags.filter(p=>p.saidaId!==x.id);});});
+    if(LT.t==='c'){s.forEach(x=>{const m=S.meses[x.k],c=m&&m.contas.find(y=>y.id===x.id);if(!c)return;if(c.saidaId)removeLanc(c.saidaId);m.contas.splice(m.contas.indexOf(c),1);});if(typeof limpaGrupos==='function')limpaGrupos();}
+    ltFim(n+(n===1?' item apagado':' itens apagados'));});
+  if(a==='cartao'){
+    const f=ltModalCartao('Passar para o cartão de crédito',`${n===1?'O lançamento sai':'Os '+n+' lançamentos saem'} do saldo e ${n===1?'vai':'vão'} para a fatura. Cada um mantém o valor, a data e a categoria. <b>Contas parceladas</b> viram compras parceladas com as mesmas parcelas.`,
+      `<label for="lt-fat">Primeira fatura</label><select id="lt-fat" name="fat">${ltOpFat(null)}</select>`,(c,f)=>{
+      let feitos=0;const grupos=new Set();
+      s.forEach(x=>{const o=[LT.t,x.k,x.id],D=ccConvDados(o);if(!D)return;if(D.g){if(grupos.has(D.g.id))return;grupos.add(D.g.id);}
+        const cs=cats('s');const nova={id:uid(),cartao:c.id,data:D.data,v:r2(D.v),d:(D.d||'Compra').slice(0,80),cat:cs.includes(D.cat)?D.cat:'Outros',parc:Math.max(1,D.parc||1),em:Date.now(),por:NATIVE?'mac':'cel'};
+        if(f.fat.value)nova.fat=f.fat.value;ccConvTira(o,D);S.ccompras.push(nova);feitos++;});
+      ltFim(`${feitos} ${feitos===1?'lançamento passou':'lançamentos passaram'} para o ${c.nome} ✓ O saldo foi corrigido`);});
+    const pf=()=>{const c=ccCard(f.cartao.value);f.fat.innerHTML=ltOpFat(c);};f.addEventListener('ltmuda',pf);pf();return;}
+  if(a==='trocacc')return ltModalCartao('Trocar o cartão',`As ${n===1?'compra vai':n+' compras vão'} para outro cartão. A fatura volta a ser calculada pela data de cada compra.`,'',c=>{
+    s.forEach(x=>{const y=S.ccompras.find(z=>z.id===x.id);if(y){y.cartao=c.id;delete y.fat;}});ltFim(`Movido para o ${c.nome} ✓`);});
+  if(a==='fat'){const ids=new Set(s.map(x=>S.ccompras.find(z=>z.id===x.id)).filter(Boolean).map(y=>y.cartao));
+    if(ids.size>1){const opts=[-2,-1,0,1,2,3,4,5,6,7,8,9,10,11].map(i=>addM(todayKey(),i));
+      return formModal('Primeiro vencimento (fatura)',[['m','A 1ª parcela entra na fatura que vence em',mlabel(opts[2]),['Automática (pela data da compra)',...opts.map(mlabel)]]],vals=>{
+        const ym=opts.find(k=>mlabel(k)===vals.m);s.forEach(x=>{const y=S.ccompras.find(z=>z.id===x.id);if(!y)return;if(!ym){delete y.fat;return;}const c=ccCard(y.cartao);y.fat=ccDue(c,ccMesesEntre(ccYM(c.prox),ym));});ltFim('Fatura alterada ✓');});}
+    const c=ccCard([...ids][0]);if(!c)return toast('O cartão dessas compras foi apagado. Use “Trocar cartão”.');
+    const f=ltModalCartao('Primeiro vencimento (fatura)',`Escolha em qual fatura do ${esc(c.nome)} a <b>1ª parcela</b> entra. As outras parcelas vêm nos meses seguintes.`,
+      `<label for="lt-fat">Primeira fatura</label><select id="lt-fat" name="fat">${ltOpFat(c,(S.ccompras.find(z=>z.id===s[0].id)||{}).fat)}</select>`,(c2,f)=>{
+      s.forEach(x=>{const y=S.ccompras.find(z=>z.id===x.id);if(!y)return;y.cartao=c2.id;if(f.fat.value)y.fat=f.fat.value;else delete y.fat;});ltFim('Fatura alterada ✓');},c.id);
+    f.addEventListener('ltmuda',()=>{f.fat.innerHTML=ltOpFat(ccCard(f.cartao.value));});return;}
+  if(a==='parc')return formModal('Número de parcelas',[['p','Em quantas vezes (1 = à vista)','1','number']],vals=>{const p=Math.round(+vals.p);if(!(p>=1&&p<=48)){toast('Use de 1 a 48');return false;}
+    s.forEach(x=>{const y=S.ccompras.find(z=>z.id===x.id);if(y)y.parc=p;});ltFim(p===1?'Agora à vista ✓':'Agora em '+p+'x ✓');});
+  if(a==='cat'){const cs=cats('s').filter(k=>k!==CC_CAT_PG&&k!==CC_CAT_INI);return formModal('Mudar a categoria',[['cat','Nova categoria para '+(n===1?'o item':'os '+n+' itens'),s[0].sub&&cs.includes(s[0].sub)?s[0].sub:cs[0],cs]],vals=>{
+    s.forEach(x=>{if(LT.t==='cc'){const y=S.ccompras.find(z=>z.id===x.id);if(y)y.cat=vals.cat;}else{const m=S.meses[x.k],y=m&&m.saidas.find(z=>z.id===x.id);if(y)y.cat=vals.cat;}});ltFim('Categoria alterada ✓');});}
+  if(a==='data')return formModal(LT.t==='cc'?'Mudar a data da compra':'Mudar a data',[['data','Nova data',s[0].data||todayISO(),'date']],vals=>{const d=vals.data;if(!ccIso(d)){toast('Escolha uma data');return false;}
+    s.forEach(x=>{if(LT.t==='cc'){const y=S.ccompras.find(z=>z.id===x.id);if(y){y.data=d;delete y.fat;}return;}
+      const m=S.meses[x.k],i=m?m.saidas.findIndex(z=>z.id===x.id):-1;if(i<0)return;const y=m.saidas[i];y.data=d;const nk=d.slice(0,7);
+      if(nk!==x.k){m.saidas.splice(i,1);month(nk,true).saidas.push(y);}});
+    ltFim('Data alterada ✓'+(LT.t==='s'&&s.some(x=>x.k!==d.slice(0,7))?' Os itens foram para '+mlabel(d.slice(0,7)):''));});
+  if(a==='dia')return formModal('Mudar o dia de vencimento',[['dia','Vence todo dia','10','number']],vals=>{const d=Math.round(+vals.dia);if(!(d>=1&&d<=31)){toast('O dia vai de 1 a 31');return false;}
+    s.forEach(x=>{const m=S.meses[x.k],c=m&&m.contas.find(z=>z.id===x.id);if(c)c.dia=d;});ltFim('Vencimento alterado ✓');});}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-lote],[data-ltt],[data-lta],[data-ltvolta],[data-ltlimpa]');if(!t)return;const ds=t.dataset;
+  if(ds.lote!=null){e.preventDefault();return ltAbrir(ds.lote);}
+  if(ds.ltt){LT.t=ds.ltt;LT.sel.clear();return render();}
+  if(ds.ltvolta!=null)return go(LT.volta&&LT.volta!=='lote'?LT.volta:'fluxo');
+  if(ds.ltlimpa!=null){LT.sel.clear();return ltAtualiza();}
+  if(ds.lta)return ltAcao(ds.lta);},true);
+document.addEventListener('change',e=>{const t=e.target;if(!t.closest||!t.closest('.lt-lista,.lt-filtros'))return;
+  if(t.matches('[data-ltmes]')){LT.mes=t.value;LT.sel.clear();return render();}
+  if(t.matches('[data-ltall]')){const L=ltItens();L.forEach(x=>t.checked?LT.sel.add(x.key):LT.sel.delete(x.key));return ltAtualiza();}
+  if(t.matches('[data-ltk]')){t.checked?LT.sel.add(t.dataset.ltk):LT.sel.delete(t.dataset.ltk);return ltAtualiza();}});
+{let tm;document.addEventListener('input',e=>{const t=e.target;if(!t.matches||!t.matches('[data-ltq]'))return;clearTimeout(tm);tm=setTimeout(()=>{LT.q=t.value;const p=t.selectionStart;render();const n=document.querySelector('[data-ltq]');if(n){n.focus();try{n.setSelectionRange(p,p);}catch(_){}}},250);});}
+/* botões de entrada nas telas */
+{const bt=(t,l)=>`<div class="lt-entra"><button class="btn sm" data-lote="${t}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M14 17l2 2 4-4"/></svg>${l}</button></div>`;
+  const poe=(v,t,l,cond)=>{const _v=VIEWS[v];VIEWS[v]=function(){const h=_v.apply(this,arguments);if(cond&&!cond())return h;const tb=topbar();return h.startsWith(tb)?tb+bt(t,l)+h.slice(tb.length):bt(t,l)+h;};};
+  poe('fluxo','s','Editar várias saídas',()=>ativo(cur));poe('contas','c','Editar várias contas',()=>contasTab==='mes'&&!!S.meses[cur]);
+  const _c=VIEWS.cartoes;VIEWS.cartoes=function(){return _c.apply(this,arguments).replace('<button class="btn pri" data-ccnovo>+ Novo cartão</button>',`<div class="cchead-b"><button class="btn" data-lote="cc">Editar várias compras</button><button class="btn pri" data-ccnovo>+ Novo cartão</button></div>`);};}
+AJUDA.lote=['Editar vários de uma vez',`<h4>Como usar</h4><ul><li>Escolha o tipo (Saídas, Contas ou Compras no cartão) e o mês. “Todos os meses” mostra tudo.</li><li>Marque os itens, ou use <b>Selecionar todos</b>. A busca ajuda a achar, por exemplo, todos os “mercado”.</li><li>Escolha a ação na barra: <b>Passar para o cartão</b>, mudar a <b>categoria</b>, a <b>data</b>, o <b>1º vencimento</b> (fatura), as <b>parcelas</b>, ou <b>apagar</b>.</li></ul><h4>Passar para o cartão</h4><ul><li>Os itens saem do saldo e vão para a fatura. Contas parceladas viram compras parceladas.</li><li>Se o cartão ainda não existe, escolha o banco na lista para cadastrar.</li></ul>`];
+(()=>{const st=document.createElement('style');st.textContent=`
+.lt-entra{display:flex;justify-content:flex-end;margin:0 0 var(--space-2)}.lt-entra .btn,.lt-acts .btn,.cchead-b .btn{display:inline-flex;align-items:center;gap:6px}
+.lt-entra svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cchead-b{display:flex;gap:8px;flex-wrap:wrap}
+.lt-top{margin-bottom:var(--space-2)}
+.lt-filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:var(--space-3) 0}
+.lt-filtros .segctl{display:flex}.lt-mes,.lt-busca{height:40px;border-radius:10px;border:1px solid var(--line,#e3e6ec);background:var(--panel);padding:0 12px;font:inherit;color:var(--text)}.lt-busca{flex:1;min-width:180px}
+.lt-barra{position:sticky;top:0;z-index:5;background:var(--panel);border-radius:16px;box-shadow:var(--shadow);padding:10px 14px;margin-bottom:var(--space-3);display:flex;flex-direction:column;gap:8px}
+.lt-n{display:flex;align-items:center;gap:10px}.lt-n .linkx{margin-left:auto}
+.lt-acts{display:flex;gap:6px;flex-wrap:wrap}.lt-red{color:var(--red,#d33)}
+.lt-lista{padding:4px 0}.lt-row{display:flex;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--line,#eef0f3);cursor:pointer;margin:0}
+.lt-row:first-child{border-top:0}.lt-row.on{background:var(--brand-soft,#e7f8f7)}.lt-row input{width:20px;height:20px;flex:none;accent-color:#0abab5;margin:0}
+.lt-head{font-weight:600}.lt-head span:nth-child(2){flex:1}
+.lt-d{flex:1;min-width:0;display:flex;flex-direction:column}.lt-d b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lt-d small{font-size:12px}
+.lt-d b .ccl-ic,.lt-d>.ccl-ic{display:inline-block}
+.lt-row .num{white-space:nowrap;font-variant-numeric:tabular-nums}
+@media (max-width:700px){.lt-filtros .segctl{width:100%}.lt-filtros .segctl button{flex:1;padding-left:4px;padding-right:4px;font-size:13px}.lt-mes{flex:1}.lt-busca{min-width:0;width:100%}.lt-row{padding:12px}.lt-acts .btn{flex:1 1 auto}.cchead-b{width:100%}.cchead-b .btn{flex:1}.lt-barra{top:0}}
 `;document.head.appendChild(st);})();
 function iniciarApp(){document.documentElement.classList.remove('deslogado');document.getElementById('auth').innerHTML='';
   if(load())start();else{S=normalize({meses:{}});render();welcome();}}
