@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.12.01c · 496a5f7">
+<meta name="stayrich-versao" content="2026.12.01d · 459e957">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -3304,6 +3304,69 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 @media (prefers-reduced-motion:reduce){.ccw-face,.ccw-face:hover{transition:none;transform:none}}
 `;document.head.appendChild(st);})();
 AJUDA.cartoes[1]=AJUDA.cartoes[1].replace('<h4>Lançar uma compra no cartão</h4>',`<h4>Seus cartões</h4><ul><li>Cada cartão aparece desenhado, com a cor e a bandeira que você escolheu. Embaixo dele: a fatura atual, o total em aberto, o que já está comprometido nos próximos meses e o limite.</li><li><b>+ Novo cartão</b>: escolha o banco, a cor, a bandeira e o final (opcional).</li><li><b>Ver detalhes</b>: faturas, parcelas e o histórico de compras, com <b>Editar</b> e <b>Apagar</b> em cada compra. Lá também ficam <b>Editar cartão</b> (para mudar cor, dias ou limite) e <b>Apagar</b>.</li></ul><h4>Lançar uma compra no cartão</h4>`);
+/* ===================== CARTÕES: passar um lançamento (Pix/dinheiro ou conta) para o cartão ===================== */
+/* origem: ['s',mes,id] = saída do fluxo · ['c',mes,id] = conta (avulsa ou parcelada) */
+function ccConvDados(o){const [t,k,id]=o,m=S.meses[k];if(!m)return null;
+  if(t==='s'){const x=m.saidas.find(s=>s.id===id);if(!x||x.pgfat)return null;
+    let conta=null;for(const [mk,mm] of Object.entries(S.meses)){const c=mm.contas.find(c=>c.saidaId===id);if(c){conta=[mk,c];break;}}
+    if(conta)return ccConvDados(['c',conta[0],conta[1].id]);
+    return {t,d:x.d,v:x.v,parc:1,data:ccIso(x.data)?x.data:k+'-01',cat:x.cat||guessCat(x.d,'s'),resumo:`o gasto “${x.d||'sem nome'}” de ${brl(x.v)}`};}
+  const c=m.contas.find(c=>c.id===id);if(!c)return null;const g=c.grupo&&grupo(c.grupo);
+  const dt=(mk,dia)=>mk+'-'+z2(Math.min(dia||1,diasNoMes(mk)));
+  if(g){const cs=parcContas(g.id);return {t:'c',g,d:g.nome||c.nome,v:r2(sum(cs)),parc:cs.length,data:dt(cs[0].mes,cs[0].dia),cat:guessCat(g.nome||c.nome,'s'),
+    resumo:`a conta parcelada “${g.nome||c.nome||'sem nome'}” (${cs.length} ${cs.length===1?'parcela':'parcelas'} de ${brl(g.v)} no app${g.jaPagas?`; as ${g.jaPagas} já pagas antes não entram`:''})`};}
+  return {t:'c',c,k,d:c.nome,v:c.v,parc:1,data:dt(k,c.dia),cat:guessCat(c.nome,'s'),resumo:`a conta “${c.nome||'sem nome'}” de ${brl(c.v)}`};}
+function ccConverter(o){const D=ccConvDados(o);if(!D)return toast('Este lançamento não pode ir para o cartão');
+  const cs=cats('s').filter(c=>c!==CC_CAT_INI&&c!=='Fatura do cartão');if(!cs.includes(D.cat))D.cat=cs.includes('Outros')?'Outros':cs[0];
+  const {bg,close}=openModal(`<form class="modal ccconv" style="width:480px" autocomplete="off"><h3>Passar para o cartão de crédito</h3>
+   <p class="cs" style="line-height:1.6;margin:0 0 var(--space-2)">Vou tirar ${esc(D.resumo)} do saldo e colocar na <b>fatura do cartão</b>. O saldo só diminui quando você pagar a fatura.</p>
+   <label for="cv-sel">Cartão</label><select id="cv-sel" name="cartao">${ccOpcoesCartao(S.cartoes.length===1?S.cartoes[0].id:'')}</select>
+   ${S.cartoes.length?'':'<small class="cs" style="display:block;margin-top:4px">Você ainda não tem cartão. Escolha o banco na lista para cadastrar.</small>'}
+   <label>Descrição</label><input name="d" maxlength="80" value="${esc(D.d||'')}">
+   <div class="two"><div><label>Valor total da compra</label><input name="v" inputmode="decimal" value="${vstr(D.v)}"></div><div><label>Data da compra</label><input name="data" type="date" value="${D.data}"></div></div>
+   <label>Pagamento</label><div class="segctl cv-pz" style="display:flex;box-shadow:none;background:var(--soft)"><button type="button" data-pz="1" class="${D.parc>1?'':'on'}" style="flex:1">À vista</button><button type="button" data-pz="n" class="${D.parc>1?'on':''}" style="flex:1">Parcelado</button></div>
+   <div class="cv-parc" style="${D.parc>1?'':'display:none'}"><label>Número de parcelas</label><input name="parc" type="number" inputmode="numeric" min="2" max="48" value="${Math.max(2,D.parc)}"></div>
+   <label>Categoria</label><select name="cat">${cs.map(c=>`<option ${c===D.cat?'selected':''}>${esc(c)}</option>`).join('')}</select>
+   <div class="cs cv-info" style="margin-top:var(--space-3);line-height:1.6;padding:10px 12px;border-radius:10px;background:var(--soft)"></div>
+   <div class="acts"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">Passar para o cartão</button></div></form>`);
+  const f=bg.querySelector('form'),sel=f.cartao;let pz=D.parc>1?'n':'1';
+  const nParc=()=>pz==='n'?Math.min(48,Math.max(2,Math.round(+f.parc.value||2))):1;
+  const info=()=>{const el=f.querySelector('.cv-info'),c=ccCard(sel.value),v=parseV(f.v.value),dt=f.data.value;
+    if(!c){el.innerHTML='Escolha o cartão para ver em qual fatura a compra entra.';return;}
+    if(isNaN(v)||v<=0||!ccIso(dt)){el.innerHTML='Confira o valor e a data.';return;}
+    const x={v:r2(v),data:dt,parc:nParc()},ds=ccDuesCompra(c,x),ps=ccParcelas(x);
+    el.innerHTML=x.parc>1?`<b>${x.parc}x de ${brl(ps[0])}</b> no ${esc(c.nome)}. A 1ª parcela entra na fatura que vence em <b>${fmtD(ds[0])}</b> e a última em <b>${fmtD(ds[ds.length-1])}</b>.`
+      :`<b>${brl(x.v)}</b> no ${esc(c.nome)}, na fatura que vence em <b>${fmtD(ds[0])}</b>.`;};
+  sel.dataset.ant=sel.value;
+  sel.onchange=()=>{if(sel.value.startsWith('novo:')){const banco=sel.value.slice(5);sel.value=sel.dataset.ant||'';
+      ccModalCartao(banco,cid=>{sel.innerHTML=ccOpcoesCartao(cid);sel.value=cid;sel.dataset.ant=cid;const dica=f.querySelector('#cv-sel+small');if(dica)dica.remove();info();});return;}
+    sel.dataset.ant=sel.value;info();};
+  f.querySelectorAll('[data-pz]').forEach(b=>b.onclick=()=>{pz=b.dataset.pz;f.querySelectorAll('[data-pz]').forEach(x=>x.classList.toggle('on',x===b));f.querySelector('.cv-parc').style.display=pz==='n'?'':'none';info();});
+  ['v','data','parc'].forEach(n=>f[n].addEventListener('input',info));info();
+  f.onsubmit=e=>{e.preventDefault();const c=ccCard(sel.value),v=parseV(f.v.value),dt=f.data.value;
+    if(!c)return toast('Escolha o cartão');if(isNaN(v)||v<=0)return toast('Confira o valor');if(!ccIso(dt))return toast('Informe a data da compra');
+    const nova={id:uid(),cartao:c.id,data:dt,v:r2(v),d:(f.d.value.trim()||D.d||'Compra').slice(0,80),cat:f.cat.value,parc:nParc(),em:Date.now(),por:NATIVE?'mac':'cel'};
+    /* tira do caixa / das contas */
+    if(D.t==='s')removeLanc(o[2]);
+    else if(D.g){for(const mm of Object.values(S.meses)){mm.contas.filter(x=>x.grupo===D.g.id).forEach(x=>{if(x.saidaId)removeLanc(x.saidaId);});mm.contas=mm.contas.filter(x=>x.grupo!==D.g.id);}
+      S.parcelamentos=S.parcelamentos.filter(g=>g.id!==D.g.id);}
+    else{if(D.c.saidaId)removeLanc(D.c.saidaId);const mm=S.meses[D.k];mm.contas=mm.contas.filter(x=>x.id!==D.c.id);}
+    S.ccompras.push(nova);save();close();render();
+    const ds=ccDuesCompra(c,nova);toast(`Passou para o ${c.nome}${nova.parc>1?' em '+nova.parc+'x':''} — fatura de ${fmtD(ds[0]).slice(0,5)}. O saldo foi corrigido ✓`);};}
+/* botão "Foi no cartão de crédito?" dentro de Editar gasto e Editar conta */
+{const _ed=edit;edit=function(a){const r=_ed.apply(this,arguments);const [k,id]=a||[];
+  if(k==='s'||k==='c'){const o=[k,cur,id];const D0=ccConvDados(o);if(D0){const fm=[...document.querySelectorAll('.modal-bg form.modal')].pop();
+    if(fm&&!fm.querySelector('.cv-bt')){const acts=fm.querySelector('.acts');const box=document.createElement('div');box.className='cv-bt';
+      box.innerHTML=`<button type="button" class="btn cv-go">${I.cartoes}<span><b>Foi no cartão de crédito?</b><small>Passar para o cartão${D0.parc>1?' em '+D0.parc+'x':''}</small></span><span class="cv-ch">›</span></button>`;
+      acts?acts.before(box):fm.appendChild(box);
+      box.querySelector('.cv-go').onclick=()=>{const bgs=fm.closest('.modal-bg');if(bgs)bgs.remove();ccConverter(o);};}}}
+  return r;};}
+(()=>{const st=document.createElement('style');st.textContent=`
+.cv-bt{margin-top:var(--space-3)}
+.cv-go{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:12px 14px;border-radius:14px;background:var(--brand-soft,#e7f8f7);border:1px solid var(--brand-line,#9fdcd9);color:var(--text);height:auto}
+.cv-go svg{width:22px;height:22px;flex:none;color:var(--brand-ink,#067e7a);fill:none;stroke:currentColor;stroke-width:1.8}
+.cv-go span{flex:1;display:flex;flex-direction:column;gap:2px}.cv-go small{color:var(--muted,#667);font-weight:400;font-size:12px}.cv-go .cv-ch{flex:none;font-size:22px;color:var(--brand-ink,#067e7a)}
+`;document.head.appendChild(st);})();
 function iniciarApp(){document.documentElement.classList.remove('deslogado');document.getElementById('auth').innerHTML='';
   if(load())start();else{S=normalize({meses:{}});render();welcome();}}
 async function authInicio(){
