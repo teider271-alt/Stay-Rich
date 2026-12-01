@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.11.25 · ab70518">
+<meta name="stayrich-versao" content="2026.11.30 · 1b940f1">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -2792,7 +2792,64 @@ function authTela(modo){
     catch(x){err.textContent=typeof x==='string'?x:'Não foi possível continuar. Tente de novo.';go.disabled=false;go.textContent=txt;}};
 }
 function iniciarApp(){document.documentElement.classList.remove('deslogado');document.getElementById('auth').innerHTML='';
-  if(load())start();else{S=normalize({meses:{}});render();welcome();}}
+  /* ===== Categorias próprias (criadas pela pessoa) ===== */
+// Ficam nos dados (S.catsUser = {e:[{n,kws}], s:[{n,kws}]}), por isso vão junto no backup e na sincronização Mac ↔ iPhone.
+function catsUserOk(){if(!S)return {e:[],s:[]};const c=S.catsUser&&typeof S.catsUser==='object'&&!Array.isArray(S.catsUser)?S.catsUser:{};
+  for(const t of ['e','s']){c[t]=(Array.isArray(c[t])?c[t]:[]).map(x=>typeof x==='string'?{n:x,kws:[]}:x).filter(x=>x&&typeof x.n==='string'&&x.n.trim())
+    .map(x=>({n:x.n.trim().slice(0,40),kws:(Array.isArray(x.kws)?x.kws:[]).filter(k=>typeof k==='string'&&k.trim()).map(k=>norm(k)).slice(0,30)}));}
+  S.catsUser=c;return c;}
+{const _cats=cats;cats=function(t){const base=_cats(t),cu=S&&S.catsUser&&S.catsUser[t];if(!cu||!cu.length)return base;
+  const out=base.filter(c=>c!=='Outros'),tem=new Set(out.map(norm));
+  for(const x of cu)if(x&&x.n&&!tem.has(norm(x.n))){out.push(x.n);tem.add(norm(x.n));}
+  if(base.includes('Outros'))out.push('Outros');return out;};}
+{const _g=guessCat;guessCat=function(desc,tipo){const cu=S&&S.catsUser&&S.catsUser[tipo==='e'?'e':'s'];
+  if(cu&&cu.length){const n=' '+norm(desc)+' ';for(const x of cu)for(const k of (x.kws||[])){const i=n.indexOf(k);if(i>0&&!/[a-z]/.test(n[i-1]))return x.n;}}
+  return _g(desc,tipo);};}
+{const _n=normalize;normalize=function(s){s=_n(s);const S0=S;try{S=s;catsUserOk();}finally{S=S0;}return s;};}
+function criaCat(tipo,nome){nome=String(nome||'').replace(/\s+/g,' ').trim().slice(0,40);if(!nome)return null;
+  const ja=cats(tipo).find(c=>norm(c)===norm(nome));if(ja)return ja;
+  catsUserOk()[tipo].push({n:nome,kws:[]});save();return nome;}
+/* opção "+ Criar nova categoria…" em toda lista de categorias */
+const CAT_NOVA='__nova_cat__';
+function tipoDoSelect(sel){const op=[...sel.options].map(o=>o.value||o.text).filter(v=>v&&v!==CAT_NOVA);
+  if(sel.dataset.tipoCat)return sel.dataset.tipoCat;
+  const e=new Set(cats('e')),s=new Set(cats('s'));let ne=0,ns=0;for(const v of op){if(e.has(v)&&!s.has(v))ne++;if(s.has(v)&&!e.has(v))ns++;}return ne>ns?'e':'s';}
+function poeOpcaoNova(){document.querySelectorAll('select[name="cat"],select[data-impc^="cat:"]').forEach(sel=>{
+  if(sel.querySelector(`option[value="${CAT_NOVA}"]`))return;const o=document.createElement('option');o.value=CAT_NOVA;o.textContent='+ Criar nova categoria…';sel.appendChild(o);});}
+new MutationObserver(poeOpcaoNova).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('focusin',e=>{const s=e.target;if(s&&s.tagName==='SELECT'&&s.value!==CAT_NOVA)s.dataset.ant=s.value;},true);
+document.addEventListener('mousedown',e=>{const s=e.target.closest&&e.target.closest('select');if(s&&s.value!==CAT_NOVA)s.dataset.ant=s.value;},true);
+document.addEventListener('change',e=>{const sel=e.target;if(!sel||sel.tagName!=='SELECT'||sel.value!==CAT_NOVA)return;
+  e.stopImmediatePropagation();const tipo=tipoDoSelect(sel),volta=()=>{sel.value=sel.dataset.ant||'';if(sel.value===CAT_NOVA)sel.selectedIndex=0;};
+  const {bg,close}=openModal(`<form class="modal catnova"><h3>Nova categoria de ${tipo==='e'?'entrada':'saída'}</h3>
+    <label for="cn-nome">Nome da categoria</label><input id="cn-nome" name="n" maxlength="40" autocomplete="off" placeholder="${tipo==='e'?'Ex.: Aluguel recebido, Bicos':'Ex.: Farmácia, Academia, Pet'}" required>
+    <p class="cs" style="margin:var(--space-2) 0 0;line-height:1.6">Ela fica salva e aparece sempre na lista, aqui e no ${NATIVE?'iPhone':'Mac'} (depois de sincronizar). Dá para apagar em Ajustes → Minhas categorias.</p>
+    <div class="acts"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">Criar categoria</button></div></form>`);
+  let feito=false;const inp=bg.querySelector('input');setTimeout(()=>inp.focus(),60);
+  bg.querySelector('form').onsubmit=ev=>{ev.preventDefault();const nome=criaCat(tipo,inp.value);if(!nome){toast('Escreva o nome da categoria');inp.focus();return;}
+    feito=true;close();
+    if(![...sel.options].some(o=>(o.value||o.text)===nome)){const o=document.createElement('option');o.textContent=nome;o.value=nome;const nova=sel.querySelector(`option[value="${CAT_NOVA}"]`);
+      const outros=[...sel.options].find(o=>(o.value||o.text)==='Outros');sel.insertBefore(o,outros||nova);}
+    sel.value=nome;sel.dataset.ant=nome;sel.dispatchEvent(new Event('change',{bubbles:true}));toast(`Categoria “${nome}” criada ✓`);};
+  const obs=new MutationObserver(()=>{if(!document.body.contains(bg)){obs.disconnect();if(!feito)volta();}});obs.observe(document.body,{childList:true,subtree:true});
+},true);
+/* Ajustes → Minhas categorias */
+function cardMinhasCats(){const c=catsUserOk(),usos={};for(const m of Object.values(S.meses))for(const [t,a] of [['e',m.entradas],['s',m.saidas]])for(const x of a)if(x.cat){const k=t+'|'+x.cat;usos[k]=(usos[k]||0)+1;}
+  const lin=t=>c[t].length?c[t].map((x,i)=>`<div class="bill"><span class="nm">${esc(x.n)}<small class="cs" style="display:block">${usos[t+'|'+x.n]?usos[t+'|'+x.n]+' lançamento'+(usos[t+'|'+x.n]>1?'s':''):'ainda sem lançamentos'}</small></span><button class="x" data-catdel="${t}:${i}" title="Tirar da lista" aria-label="Tirar ${esc(x.n)} da lista">✕</button></div>`).join(''):'<div class="cs" style="padding:var(--space-1) 0">Nenhuma ainda.</div>';
+  return `<div class="card span2" id="minhascats"><div class="ct">Minhas categorias</div>
+   <p class="cs" style="font-size:13px;line-height:1.7;margin:0 0 var(--space-3)">Categorias criadas por você. Para criar, na hora de lançar escolha <b>+ Criar nova categoria…</b> no fim da lista, ou use os botões abaixo. Tirar da lista não muda os lançamentos já feitos.</p>
+   <div class="grid g2" style="gap:var(--space-4)"><div><b style="font-size:13px">Saídas</b>${lin('s')}</div><div><b style="font-size:13px">Entradas</b>${lin('e')}</div></div>
+   <div class="row" style="margin-top:var(--space-3)"><button class="btn sm" data-catnew="s">+ Categoria de saída</button><button class="btn sm" data-catnew="e">+ Categoria de entrada</button></div></div>`;}
+function poeMinhasCats(){if(view!=='ajustes'||(typeof ajTab!=='undefined'&&ajTab!=='base'))return;const main=document.getElementById('content')||document.getElementById('main');if(!main)return;
+  const g=main.querySelector('.grid.g2');if(!g)return;const ant=document.getElementById('minhascats');if(ant)ant.remove();g.insertAdjacentHTML('beforeend',cardMinhasCats());}
+{const _r=render;render=function(){const r=_r.apply(this,arguments);try{poeMinhasCats();}catch(e){}return r;};}
+document.addEventListener('click',e=>{const d=e.target.closest&&e.target.closest('[data-catdel],[data-catnew]');if(!d)return;
+  if(d.dataset.catnew){const t=d.dataset.catnew;formModal(`Nova categoria de ${t==='e'?'entrada':'saída'}`,[['n','Nome da categoria','']],vals=>{const n=criaCat(t,vals.n);if(!n)return false;toast(`Categoria “${n}” criada ✓`);});return;}
+  const [t,i]=d.dataset.catdel.split(':'),c=catsUserOk(),x=c[t][+i];if(!x)return;
+  confirmBox(`Tirar “${x.n}” da lista de categorias? Os lançamentos que já usam essa categoria continuam com ela.`,'Tirar da lista',()=>{c[t].splice(+i,1);save();render();toast('Categoria tirada da lista');});});
+
+
+if(load())start();else{S=normalize({meses:{}});render();welcome();}}
 async function authInicio(){
   if(!(window.crypto&&crypto.subtle)){document.getElementById('auth').innerHTML='<div class="au-in"><h1>Stay Rich</h1><p class="au-note" style="color:#fff">Este navegador não permite guardar os dados com segurança. Abra pelo Safari ou Chrome, no endereço https.</p></div>';return;}
   if(await CT.retomar())iniciarApp();else authTela();}
