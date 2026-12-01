@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.12.01 · 3be118c">
+<meta name="stayrich-versao" content="2026.12.01c · 496a5f7">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -2864,7 +2864,7 @@ const ccLimpaId=v=>String(v==null?'':v).replace(/[^\w.-]/g,'').slice(0,40);
 function ccOk(s){s=s||S;if(!s)return;
   s.cartoes=(Array.isArray(s.cartoes)?s.cartoes:[]).filter(c=>c&&typeof c==='object').map(c=>({id:ccLimpaId(c.id)||uid(),nome:String(c.nome||c.banco||'Cartão').slice(0,40),banco:String(c.banco||'Outros').slice(0,40),
     limite:+c.limite>0?r2(+c.limite):0,fecha:Math.min(31,Math.max(1,+c.fecha|0||1)),venc:Math.min(31,Math.max(1,+c.venc|0||10)),prox:ccIso(c.prox)?c.prox:todayISO(),
-    sit:['aberta','fechada','paga'].includes(c.sit)?c.sit:'aberta',criado:ccIso(c.criado)?c.criado:todayISO()}));
+    sit:['aberta','fechada','paga'].includes(c.sit)?c.sit:'aberta',criado:ccIso(c.criado)?c.criado:todayISO(),cor:typeof c.cor==='string'&&/^[a-z]{3,12}$/.test(c.cor)?c.cor:'',band:typeof c.band==='string'?c.band.slice(0,20):'',fim:String(c.fim||'').replace(/\D/g,'').slice(-4)}));
   const ids=new Set(s.cartoes.map(c=>c.id));
   s.ccompras=(Array.isArray(s.ccompras)?s.ccompras:[]).filter(x=>x&&typeof x==='object'&&ids.has(ccLimpaId(x.cartao))&&+x.v>0&&ccIso(x.data)).map(x=>{const o={id:ccLimpaId(x.id)||uid(),cartao:ccLimpaId(x.cartao),data:x.data,v:r2(+x.v),
     d:String(x.d||'Compra').slice(0,120),cat:String(x.cat||'Outros').slice(0,60),parc:Math.min(48,Math.max(1,+x.parc|0||1))};if(ccIso(x.fat))o.fat=x.fat;if(x.ini)o.ini=true;if(+x.em>0)o.em=+x.em;if(x.por==='mac'||x.por==='cel')o.por=x.por;return o;});
@@ -3156,8 +3156,154 @@ function ccLinhaCompra(x,extra){const c=ccCard(x.cartao);return `<div class="bil
 .ccfat .bill .num,.ccdet .bill .num{font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:auto}.ccdet .bill .ed,.ccdet .bill .x{opacity:1}
 @media (max-width:700px){.ccpg-res{grid-template-columns:1fr 1fr 1fr}.ccbar{grid-template-columns:84px 1fr auto}.cctiles{grid-template-columns:1fr}.cct{min-height:0}.cca{font-size:13px;padding:10px 12px}}
 `;document.head.appendChild(st);})();
-
-
+/* ===================== CARTÕES: visual, cores, bandeira e aba no menu ===================== */
+const CC_CORES={tiffany:['Tiffany','#14c8c2','#067e7a','#fff'],roxo:['Roxo','#9b4dff','#4b1478','#fff'],preto:['Preto','#3a3e47','#0b0c0f','#fff'],grafite:['Grafite','#6b7482','#2f343d','#fff'],
+ azul:['Azul','#3d7bff','#163a9e','#fff'],celeste:['Azul-claro','#3cc4ff','#0277bd','#fff'],verde:['Verde','#27b866','#0b5d33','#fff'],floresta:['Verde-escuro','#1f7a63','#063a2f','#fff'],
+ laranja:['Laranja','#ff9a1f','#e0520c','#fff'],vermelho:['Vermelho','#f0565b','#9b1c22','#fff'],amarelo:['Amarelo','#ffe066','#f0a500','#1b2433'],dourado:['Dourado','#f1cf7a','#a8792a','#1b2433'],
+ prata:['Prata','#f1f3f6','#a9b0bb','#1b2433'],rosa:['Rosa','#ff7cc0','#be185d','#fff']};
+const CC_BANCO_COR={'Nubank':'roxo','Itaú':'laranja','Bradesco':'vermelho','Santander':'vermelho','C6 Bank':'preto','XP':'preto','BTG Pactual':'azul','Mercado Pago':'celeste','Magazine Luiza':'azul',
+ 'Banco do Brasil':'amarelo','Caixa Econômica Federal':'azul','Banco Inter':'laranja','PicPay':'verde','Sicoob':'floresta','Sicredi':'verde'};
+const CC_BANDS=['Visa','Mastercard','Elo','American Express','Hipercard','Outra'];
+const ccCor=c=>CC_CORES[c&&c.cor]||CC_CORES[CC_BANCO_COR[c&&c.banco]]||CC_CORES.tiffany;
+/* o desenho do cartão (sem logotipos de marcas: banco e bandeira aparecem só como texto) */
+function ccVisual(c,o={}){const [,a,b,tx]=ccCor(c),band=c.band&&c.band!=='Outra'?c.band:'';
+  return `<div class="ccv ${o.mini?'mini':''}" style="--a:${a};--b:${b};--t:${tx}" aria-hidden="${o.aria===false?'false':'true'}">
+   <span class="ccv-bk">${esc(c.banco||'')}</span>
+   <svg class="ccv-nfc" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5a6.5 6.5 0 0 1 0 9M12 5a10 10 0 0 1 0 14M15.5 2.8a13 13 0 0 1 0 18.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+   <span class="ccv-chip"><i></i><i></i><i></i></span>
+   <span class="ccv-num">•••• •••• •••• ${c.fim?esc(c.fim):'••••'}</span>
+   <span class="ccv-nm">${esc(c.nome||'Seu cartão')}</span>
+   ${band?`<span class="ccv-band">${esc(band)}</span>`:''}</div>`;}
+/* ---------- cadastro / edição com cor, bandeira e final ---------- */
+ccModalCartao=function(banco,aoSalvar,ed){const c=ed||{};banco=ed?c.banco:(banco||'');const outros=banco&&!CC_BANCOS.includes(banco)&&banco!=='Outros';
+  const mesmo=S.cartoes.filter(x=>x.banco===banco).length,nomeSug=ed?c.nome:(banco&&banco!=='Outros'?banco+(mesmo?' '+(mesmo+1):''):'');
+  let cor=c.cor||CC_BANCO_COR[banco]||'tiffany',band=c.band||'',sit=c.sit||'aberta';
+  const {bg,close}=openModal(`<form class="modal ccform" style="width:520px" autocomplete="off"><h3>${ed?'Editar cartão':'Cadastrar cartão de crédito'}</h3>
+   <div class="ccprev"></div>
+   <div class="two"><div><label for="cc-b">Banco</label><select id="cc-b" name="banco">${[...CC_BANCOS,'Outros'].map(b=>`<option ${b===banco||(outros&&b==='Outros')?'selected':''}>${esc(b)}</option>`).join('')}</select></div>
+    <div><label for="cc-n">Nome do cartão</label><input id="cc-n" name="nome" maxlength="40" value="${esc(nomeSug)}" placeholder="Ex.: Nubank roxinho" required></div></div>
+   <div class="cc-outro" style="${banco==='Outros'||outros?'':'display:none'}"><label for="cc-bo">Qual banco?</label><input id="cc-bo" name="bo" maxlength="40" value="${outros?esc(banco):''}" placeholder="Nome do banco"></div>
+   <label>Cor do cartão</label><div class="ccsw" role="radiogroup" aria-label="Cor do cartão">${Object.entries(CC_CORES).map(([k,[n,a,b]])=>`<button type="button" role="radio" aria-checked="${k===cor}" aria-label="${n}" title="${n}" data-cor="${k}" class="${k===cor?'on':''}" style="--a:${a};--b:${b}"></button>`).join('')}</div>
+   <div class="two"><div><label for="cc-band">Bandeira</label><select id="cc-band" name="band"><option value="">Não sei / não informar</option>${CC_BANDS.map(b=>`<option ${b===band?'selected':''}>${b}</option>`).join('')}</select></div>
+    <div><label for="cc-fim">Final do cartão (opcional)</label><input id="cc-fim" name="fim" inputmode="numeric" maxlength="4" value="${esc(c.fim||'')}" placeholder="4 últimos números"></div></div>
+   <div class="two"><div><label for="cc-f">Dia de fechamento da fatura</label><input id="cc-f" name="fecha" type="number" inputmode="numeric" min="1" max="31" value="${ed?c.fecha:''}" placeholder="Ex.: 5" required></div>
+    <div><label for="cc-v">Dia de vencimento</label><input id="cc-v" name="venc" type="number" inputmode="numeric" min="1" max="31" value="${ed?c.venc:''}" placeholder="Ex.: 14" required></div></div>
+   <div class="two"><div><label for="cc-p">Próximo vencimento da fatura</label><input id="cc-p" name="prox" type="date" value="${ed?c.prox:''}" required></div>
+    <div><label for="cc-l">Limite total (opcional)</label><input id="cc-l" name="limite" inputmode="decimal" value="${ed&&c.limite?vstr(c.limite):''}" placeholder="Ex.: 5.000,00"></div></div>
+   <label>Situação da fatura que vence nessa data</label>
+   <div class="segctl cc-sit" style="display:flex;box-shadow:none;background:var(--soft)">${[['aberta','Aberta'],['fechada','Já fechou'],['paga','Já paguei']].map(([k,l])=>`<button type="button" data-sit="${k}" class="${sit===k?'on':''}" style="flex:1">${l}</button>`).join('')}</div>
+   ${ed?'':`<div class="cc-ini"><label for="cc-i">Valor que já está nessa fatura (opcional)</label><input id="cc-i" name="ini" inputmode="decimal" placeholder="0,00"><small class="cs" style="display:block;margin-top:4px;line-height:1.5">Compras de antes de começar a usar o app. Não entra em “Para onde foi o dinheiro”.</small></div>`}
+   <div class="cs cc-prev" style="margin-top:var(--space-3);line-height:1.6;padding:10px 12px;border-radius:10px;background:var(--soft)"></div>
+   <div class="acts"><button type="button" class="btn" data-x>Cancelar</button><button class="btn pri">${ed?'Salvar':'Cadastrar cartão'}</button></div></form>`);
+  const f=bg.querySelector('form');
+  const nomeBanco=()=>{let b=f.banco.value;if(b==='Outros'&&f.bo.value.trim())b=f.bo.value.trim();return b;};
+  const desenha=()=>{f.querySelector('.ccprev').innerHTML=ccVisual({banco:nomeBanco()==='Outros'?'':nomeBanco(),nome:f.nome.value.trim()||'Seu cartão',cor,band:f.band.value,fim:f.fim.value.replace(/\D/g,'')});};
+  const prev=()=>{const fe=+f.fecha.value,ve=+f.venc.value,p=f.prox.value;const el=f.querySelector('.cc-prev');
+    if(!(fe>=1&&fe<=31&&ve>=1&&ve<=31&&ccIso(p))){el.innerHTML='Preencha os dias e o próximo vencimento para ver como o app vai organizar as faturas.';return;}
+    const t={fecha:fe,venc:ve,prox:p,sit};const h=todayISO(),n=ccIdx(t,h),D=ccDue(t,n);
+    el.innerHTML=`Uma compra feita <b>hoje</b> vai para a fatura que <b>fecha em ${fmtD(ccClose(t,D)).slice(0,5)}</b> e <b>vence em ${fmtD(D)}</b>.${sit!=='aberta'?'':' Depois do dia '+fe+', as compras passam para a fatura seguinte.'}`;};
+  const escolheCor=k=>{cor=k;f.querySelectorAll('[data-cor]').forEach(x=>{const on=x.dataset.cor===k;x.classList.toggle('on',on);x.setAttribute('aria-checked',on);});desenha();};
+  f.banco.onchange=()=>{const b=f.banco.value;f.querySelector('.cc-outro').style.display=b==='Outros'?'':'none';if(!ed){const n=S.cartoes.filter(x=>x.banco===b).length;f.nome.value=b==='Outros'?'':b+(n?' '+(n+1):'');if(CC_BANCO_COR[b])escolheCor(CC_BANCO_COR[b]);}desenha();};
+  f.querySelectorAll('[data-cor]').forEach(x=>x.onclick=()=>escolheCor(x.dataset.cor));
+  ['nome','bo','fim'].forEach(n=>f[n]&&f[n].addEventListener('input',desenha));f.band.onchange=desenha;
+  f.venc.oninput=()=>{const v=+f.venc.value;if(v>=1&&v<=31&&!f.prox.dataset.tocado)f.prox.value=ccProxSug(v);prev();};f.prox.oninput=()=>{f.prox.dataset.tocado=1;prev();};f.fecha.oninput=prev;
+  f.querySelectorAll('[data-sit]').forEach(b=>b.onclick=()=>{sit=b.dataset.sit;f.querySelectorAll('[data-sit]').forEach(x=>x.classList.toggle('on',x===b));const ci=f.querySelector('.cc-ini');if(ci)ci.style.display=sit==='paga'?'none':'';prev();});
+  desenha();prev();setTimeout(()=>(f.nome.value?f.fecha:f.nome).focus(),60);
+  f.onsubmit=e=>{e.preventDefault();const fe=+f.fecha.value,ve=+f.venc.value,p=f.prox.value,lim=f.limite.value.trim()?parseV(f.limite.value):0,fim=f.fim.value.replace(/\D/g,'');
+    const banco=nomeBanco();
+    if(!f.nome.value.trim())return toast('Dê um nome ao cartão');
+    if(!(fe>=1&&fe<=31))return toast('O dia de fechamento vai de 1 a 31');if(!(ve>=1&&ve<=31))return toast('O dia de vencimento vai de 1 a 31');
+    if(!ccIso(p))return toast('Informe a data do próximo vencimento');if(isNaN(lim)||lim<0)return toast('Confira o limite (ex.: 5.000,00)');
+    if(fim&&fim.length!==4)return toast('O final do cartão tem 4 números');
+    const o={nome:f.nome.value.trim().slice(0,40),banco:banco.slice(0,40),fecha:fe,venc:ve,prox:p,sit,limite:r2(lim||0),cor,band:f.band.value,fim};
+    let cid;if(ed){Object.assign(ed,o);cid=ed.id;}else{cid=uid();S.cartoes.push(Object.assign({id:cid,criado:todayISO()},o));
+      const vi=f.ini&&f.ini.value.trim()?parseV(f.ini.value):0;if(sit!=='paga'&&vi>0)S.ccompras.push({id:uid(),cartao:cid,data:todayISO(),v:r2(vi),d:'Valor que já estava na fatura',cat:CC_CAT_INI,parc:1,fat:p,ini:true,em:Date.now(),por:NATIVE?'mac':'cel'});}
+    save();close();toast(ed?'Cartão atualizado ✓':`Cartão ${o.nome} cadastrado ✓`);if(aoSalvar)aoSalvar(cid);else render();};};
+/* ---------- abrir "lançar compra" já com o cartão escolhido ---------- */
+function ccNovaCompra(cid){addModal('s');setTimeout(()=>{const fm=[...document.querySelectorAll('.modal-bg form.modal')].pop();if(!fm)return;
+  const b=fm.querySelector('[data-forma="cred"]');if(b)b.click();const sel=fm.querySelector('#cc-sel');if(sel&&cid){sel.value=cid;sel.dataset.ant=cid;sel.dispatchEvent(new Event('change'));}if(fm.v)fm.v.focus();},80);}
+/* ---------- a aba Cartões ---------- */
+VIEWS.cartoes=()=>{const R=ccResumo(),h=todayISO();if(ccSel&&!ccCard(ccSel))ccSel=null;
+  const dsp=Object.values(R.porCartao).filter(p=>p.disp!=null),limLivre=dsp.length?r2(dsp.reduce((a,p)=>a+p.disp,0)):null;
+  const card=c=>{const p=R.porCartao[c.id],a=p.atual,uso=c.limite?Math.min(100,Math.max(0,Math.round(p.pend/c.limite*100))):0,
+      fut=r2(p.L.filter(f=>f.st==='futura').reduce((s,f)=>s+f.pend,0)),nAb=S.ccompras.filter(x=>x.cartao===c.id&&!x.ini&&ccDuesCompra(c,x).some(D=>D>=h)).length;
+    return `<article class="ccw ${ccSel===c.id?'sel':''}"><button class="ccw-face" data-ccver="${esc(c.id)}" aria-label="Ver detalhes do ${esc(c.nome)}">${ccVisual(c)}</button>
+     <div class="ccw-info">
+      <div class="ccw-row"><div><span class="cs">${a?(a.st==='futura'?'Próxima fatura':'Fatura atual'):'Fatura atual'}</span><b class="ccw-big ${a&&a.pend>0?'neg':''}">${a?brl(a.pend>0?a.pend:a.total):brl(0)}</b></div>
+       <div style="text-align:right">${a?ccChip(a.st):'<span class="chip g">nada a pagar</span>'}<span class="cs ccw-due">${a?'vence '+fmtD(a.due).slice(0,5):'fecha dia '+c.fecha}</span></div></div>
+      <div class="ccw-grid"><div><span class="cs">Total em aberto</span><b>${brl(p.pend)}</b></div><div><span class="cs">Próx. meses</span><b>${brl(fut)}</b></div><div><span class="cs">Compras ativas</span><b>${nAb}</b></div></div>
+      ${c.limite?`<div class="ccw-lim"><div class="cs"><span>Limite usado ${uso}%</span><span>livre <b>${brl(p.disp)}</b> de ${brl(c.limite)}</span></div><span class="cct-lim"><i style="width:${uso}%;background:${ccCor(c)[2]}"></i></span></div>`:`<div class="cs ccw-ciclo">Fecha todo dia ${c.fecha} · vence todo dia ${c.venc}</div>`}
+      <div class="ccw-acts">${a&&a.pend>0&&a.st!=='futura'?`<button class="btn sm pri" data-ccpagar="${esc(c.id)}|${a.due}">Pagar fatura</button>`:''}<button class="btn sm" data-ccnova="${esc(c.id)}">+ Compra</button><button class="btn sm" data-ccver="${esc(c.id)}">${ccSel===c.id?'Fechar detalhes':'Ver detalhes'}</button></div></div></article>`;};
+  const meses=Object.entries(R.porMes).sort().slice(0,6),mx=Math.max(1,...meses.map(m=>m[1]));
+  const prox=R.prox.map(f=>`<div class="ccl"><span><b><i class="ccl-ic" style="--a:${ccCor(f.c)[1]};--b:${ccCor(f.c)[2]}"></i>${esc(f.c.nome)}</b><small class="cs">vence ${fmtD(f.due)} ${ccChip(f.st)}${f.pago>0?' · pago '+brl(f.pago)+' de '+brl(f.total):''}</small></span><span class="num neg">${brl(f.pend)}</span><button class="btn sm pri" data-ccpagar="${esc(f.c.id)}|${f.due}">Pagar</button></div>`).join('');
+  return `<div class="cchead"><div><h1 class="pg">Cartões de crédito</h1><div class="pgs">Compras no cartão vão para a fatura e <b>não saem do saldo</b>. O saldo só diminui quando você confirma o pagamento.</div></div><button class="btn pri" data-ccnovo>+ Novo cartão</button></div>
+  <div class="ccws">${S.cartoes.map(card).join('')}<button class="ccw-novo" data-ccnovo><span>+</span><b>Novo cartão</b><small class="cs">Escolha banco, cor e bandeira</small></button></div>
+  <div class="grid g4" style="margin-top:var(--space-4)">
+   <div class="card kp"><div class="l">Faturas em aberto</div><div class="v neg">${brl(R.aberto)}</div><div class="s">${R.prox.length} a pagar</div></div>
+   <div class="card kp"><div class="l">Pagas em ${h.slice(0,4)}</div><div class="v pos">${brl(R.pagas)}</div><div class="s">já saíram do saldo</div></div>
+   <div class="card kp"><div class="l">Próximos meses</div><div class="v">${brl(R.futuro)}</div><div class="s">parcelas já comprometidas</div></div>
+   <div class="card kp"><div class="l">Limite livre</div><div class="v">${limLivre!=null?brl(limLivre):'—'}</div><div class="s">${S.cartoes.length} ${S.cartoes.length===1?'cartão':'cartões'}</div></div></div>
+  ${ccSel?ccDetalhe(ccCard(ccSel),R.porCartao[ccSel]):''}
+  <div class="grid g2" style="margin-top:var(--space-4)">
+   <div class="card"><div class="ct">Próximos pagamentos</div>${prox||'<div class="empty" style="text-align:left">Nenhuma fatura a pagar agora.</div>'}</div>
+   <div class="card"><div class="ct">Já comprometido nos próximos meses</div>${meses.length?meses.map(([k,v])=>`<div class="ccbar"><span>${mlabel(k)}</span><i><b style="width:${Math.round(v/mx*100)}%"></b></i><span class="num">${brl(v)}</span></div>`).join(''):'<div class="empty" style="text-align:left">Nada comprometido para os próximos meses.</div>'}</div></div>`;};
+/* detalhe: o desenho do cartão no cabeçalho */
+{const _d=ccDetalhe;ccDetalhe=function(c,p){return _d(c,p).replace('<div class="ccdet-h"><div>',`<div class="ccdet-h"><div class="ccdet-v">${ccVisual(c,{mini:true})}</div><div style="flex:1">`);};}
+/* painel da Visão geral: mini cartões */
+{const _cc=cardCredito;cardCredito=function(){let h=_cc();if(!S.cartoes.length)return h;const R=ccResumo();
+  const minis=`<div class="ccminis">${S.cartoes.slice(0,4).map(c=>{const a=R.porCartao[c.id].atual;return `<button class="ccmini" data-nav="cartoes" title="${esc(c.nome)}">${ccVisual(c,{mini:true})}<span class="cs">${a?brl(a.pend>0?a.pend:a.total):brl(0)}</span></button>`;}).join('')}</div>`;
+  return h.replace('<div class="ccprox">',minis+'<div class="ccprox">');};}
+/* ---------- menu: aba Cartões (no Mac e no iPhone) ---------- */
+NAVC.cartoes='Cartões';
+if(!NAVS.some(n=>n[0]==='cartoes'))NAVS.splice(Math.max(0,NAVS.findIndex(n=>n[0]==='contas')+1),0,['cartoes','Cartões de crédito']);
+I.cartoes='<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 9.5h19M6 15h4"/></svg>';
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-ccnova]');if(!t)return;e.preventDefault();ccNovaCompra(t.dataset.ccnova);},true);
+(()=>{const st=document.createElement('style');st.textContent=`
+.ccv{position:relative;aspect-ratio:1.586/1;width:100%;border-radius:18px;padding:7% 7.5%;box-sizing:border-box;color:var(--t);overflow:hidden;isolation:isolate;
+ background:radial-gradient(120% 90% at 100% 0%,rgba(255,255,255,.28),transparent 55%),radial-gradient(80% 70% at 0% 100%,rgba(0,0,0,.22),transparent 60%),linear-gradient(135deg,var(--a),var(--b));
+ box-shadow:0 1px 1px rgba(0,0,0,.08),0 10px 24px -8px color-mix(in srgb,var(--b) 70%,transparent),inset 0 0 0 1px rgba(255,255,255,.14);font-family:var(--font-ui,inherit)}
+.ccv:before{content:"";position:absolute;inset:-40% -10% auto auto;width:75%;aspect-ratio:1;border-radius:50%;border:1.5px solid rgba(255,255,255,.16);z-index:-1}
+.ccv:after{content:"";position:absolute;inset:auto auto -55% -20%;width:80%;aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,.06);z-index:-1}
+.ccv-bk{position:absolute;top:8%;left:7.5%;font-weight:800;font-size:clamp(12px,4.2cqw,17px);letter-spacing:.01em;max-width:62%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ccv-nfc{position:absolute;top:8%;right:7%;width:clamp(16px,7cqw,26px);opacity:.85}
+.ccv-chip{position:absolute;left:7.5%;top:34%;width:13cqw;height:10cqw;border-radius:1.6cqw;background:linear-gradient(135deg,#f6dc8a,#c99a3b);box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);display:grid;grid-template-rows:repeat(3,1fr);overflow:hidden}
+.ccv-chip i{border-top:1px solid rgba(0,0,0,.22)}.ccv-chip i:first-child{border-top:0}
+.ccv-num{position:absolute;left:7.5%;bottom:29%;font-size:clamp(9px,4.6cqw,17px);letter-spacing:.12em;font-variant-numeric:tabular-nums;opacity:.92;white-space:nowrap}
+.ccv-nm{position:absolute;left:7.5%;bottom:9%;font-size:clamp(10px,3.4cqw,13px);font-weight:600;text-transform:uppercase;letter-spacing:.08em;max-width:58%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.95}
+.ccv-band{position:absolute;right:7%;bottom:8%;font-size:clamp(10px,3.6cqw,14px);font-weight:800;font-style:italic;letter-spacing:.02em;padding:2px 8px;border-radius:6px;background:rgba(255,255,255,.16);backdrop-filter:blur(2px)}
+.ccw-face,.ccmini,.ccprev,.ccdet-v{container-type:inline-size}
+.ccv.mini{border-radius:12px}
+.cchead{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-3)}
+.ccws{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:var(--space-4);margin-top:var(--space-2)}
+.ccw{display:flex;flex-direction:column;background:var(--panel);border-radius:22px;box-shadow:var(--shadow);padding:14px;transition:box-shadow .2s,transform .2s}
+.ccw.sel{box-shadow:0 0 0 2px #0abab5,var(--shadow)}
+.ccw-face{display:block;border:0;padding:0;background:none;cursor:pointer;border-radius:18px;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.ccw-face:hover{transform:translateY(-3px) rotate(-.6deg)}.ccw-face:focus-visible{outline:3px solid #0abab5;outline-offset:3px}
+.ccw-info{padding:var(--space-3) 4px 2px;display:flex;flex-direction:column;gap:var(--space-2)}
+.ccw-row{display:flex;justify-content:space-between;align-items:flex-end;gap:var(--space-2)}.ccw-row .cs{display:block;font-size:12px}
+.ccw-big{display:block;font-size:24px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.15}
+.ccw-due{display:block;font-size:12px;margin-top:4px}
+.ccw-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ccw-grid>div{background:var(--soft);border-radius:12px;padding:8px 10px}.ccw-grid span{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ccw-grid b{font-size:13.5px;font-variant-numeric:tabular-nums}
+.ccw-lim .cs{display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px}.ccw-ciclo{font-size:12px}
+.ccw-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}.ccw-acts .btn{flex:1;white-space:nowrap}
+.ccw-novo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:220px;border:2px dashed var(--brand-line,#9fdcd9);border-radius:22px;background:var(--brand-soft,var(--soft));color:var(--brand-ink,#067e7a);font:inherit;cursor:pointer}
+.ccw-novo span{font-size:38px;line-height:1;font-weight:300}.ccw-novo b{font-size:15px}
+.ccl-ic{display:inline-block;vertical-align:-3px;margin-right:8px;width:24px;height:16px;border-radius:4px;background:linear-gradient(135deg,var(--a),var(--b));box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.ccdet-v{width:160px;flex:none}.ccdet-h{align-items:center}
+.ccminis{display:flex;gap:8px;margin:var(--space-2) 0 2px;overflow-x:auto;padding-bottom:2px}.ccmini{flex:0 0 92px;border:0;background:none;padding:0;cursor:pointer;display:flex;flex-direction:column;gap:3px;text-align:left;font:inherit;color:var(--text)}
+.ccmini .cs{font-size:11px;font-variant-numeric:tabular-nums}.ccmini .ccv-num,.ccmini .ccv-chip,.ccmini .ccv-nfc{display:none}.ccmini .ccv-bk{font-size:10px}.ccmini .ccv-nm{font-size:8px}.ccmini .ccv-band{font-size:8px;padding:1px 4px}
+.ccprev{max-width:260px;margin:0 auto var(--space-3)}
+.modal-bg>.modal{max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
+.ccform .acts{position:sticky;bottom:calc(-1 * var(--space-4));z-index:2;background:var(--panel,#fff);margin:var(--space-3) calc(-1 * var(--space-4)) calc(-1 * var(--space-4));padding:var(--space-3) var(--space-4) var(--space-4);border-top:1px solid var(--line,#eee)}
+@media (max-height:860px){.ccprev{max-width:210px;margin-bottom:var(--space-2)}.ccform label{margin-top:8px}}
+.ccsw{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:var(--space-2)}
+.ccsw button{width:26px;height:26px;border-radius:50%;border:0;cursor:pointer;background:linear-gradient(135deg,var(--a),var(--b));box-shadow:inset 0 0 0 1px rgba(0,0,0,.12);transition:transform .15s}
+.ccsw button.on{box-shadow:0 0 0 2px var(--panel),0 0 0 4px #0abab5;transform:scale(1.08)}
+@media (max-width:700px){.ccws{grid-template-columns:1fr;gap:var(--space-3)}.ccw{border-radius:20px}.ccdet-v{width:120px}.cchead .btn{width:100%}.ccsw button{width:36px;height:36px}.ccprev{max-width:260px}}
+@media (max-width:700px){html.tem-mais aside .nav[data-nav=agenda]{display:none}}
+@media (prefers-reduced-motion:reduce){.ccw-face,.ccw-face:hover{transition:none;transform:none}}
+`;document.head.appendChild(st);})();
+AJUDA.cartoes[1]=AJUDA.cartoes[1].replace('<h4>Lançar uma compra no cartão</h4>',`<h4>Seus cartões</h4><ul><li>Cada cartão aparece desenhado, com a cor e a bandeira que você escolheu. Embaixo dele: a fatura atual, o total em aberto, o que já está comprometido nos próximos meses e o limite.</li><li><b>+ Novo cartão</b>: escolha o banco, a cor, a bandeira e o final (opcional).</li><li><b>Ver detalhes</b>: faturas, parcelas e o histórico de compras, com <b>Editar</b> e <b>Apagar</b> em cada compra. Lá também ficam <b>Editar cartão</b> (para mudar cor, dias ou limite) e <b>Apagar</b>.</li></ul><h4>Lançar uma compra no cartão</h4>`);
 function iniciarApp(){document.documentElement.classList.remove('deslogado');document.getElementById('auth').innerHTML='';
   if(load())start();else{S=normalize({meses:{}});render();welcome();}}
 async function authInicio(){
@@ -3181,9 +3327,10 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-conta]');i
   if(a==='sair')CT.sair();else contaModal(a);});
 if(typeof ATU!=='undefined')window.addEventListener('load',()=>ATU.inicia());
 else if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}));
-/* Barra de abas do iPhone: no celular mostra 5 abas (Início, Contas, Fluxo, Agenda, Mais);
-   "Mais" abre uma folha com Renda, Média do ano, Investimentos e Ajustes. No computador nada muda. */
-const MAIS=[['renda','Minha renda','Quanto você ganha por mês'],['media','Média do ano','A média do que entrou no ano'],['invest','Investimentos','Onde está o seu dinheiro guardado'],['ajustes','Ajustes e backup','Sua conta, cópias de segurança e Mac']];
+/* Barra de abas do iPhone: no celular mostra 5 abas (Início, Contas, Cartões, Fluxo, Mais);
+   "Mais" abre uma folha com Agenda, Renda, Média do ano, Investimentos e Ajustes. No computador nada muda. */
+const MAIS=[['agenda','Agenda','Contas a pagar e lembretes'],['renda','Minha renda','Quanto você ganha por mês'],['media','Média do ano','A média do que entrou no ano'],['invest','Investimentos','Onde está o seu dinheiro guardado'],['ajustes','Ajustes e backup','Sua conta, cópias de segurança e Mac']];
+document.documentElement.classList.add('tem-mais');
 function poeMais(){const s=document.getElementById('side');if(!s||s.querySelector('.nav-mais'))return;
   const on=MAIS.some(m=>m[0]===view);const b=document.createElement('button');b.type='button';b.className='nav nav-mais'+(on?' on':'');b.title='Mais opções';b.setAttribute('aria-haspopup','dialog');
   b.innerHTML='<svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg><span class="lbl">Mais</span><span class="slbl">Mais</span>';
