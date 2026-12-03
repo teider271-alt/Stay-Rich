@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.12.03k · af3b83f">
+<meta name="stayrich-versao" content="2026.12.03l · 508aa76">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -3573,15 +3573,26 @@ function lgMove(ind,a,p,t0,dur){if(Math.abs(a.x-p.x)<1&&Math.abs(a.w-p.w)<1)retu
   ind._anim=ind.animate([{transform:`translate(${a.x}px,${a.y}px) scale(${a.w/p.w},1)`},{transform:`translate(${(a.x+p.x)/2}px,${p.y}px) scale(${(a.w+p.w)/2/p.w*1.06},1.08)`,offset:.5},{transform:`translate(${p.x}px,${p.y}px)`}],
     {duration:dur,easing:'cubic-bezier(.22,.9,.28,1)'});
   ind._anim.currentTime=Math.max(0,performance.now()-t0);ind._anim.onfinish=()=>ind.classList.remove('lg-mov');return {t0,dur};}
-/* a lente começa a andar no instante do toque, antes da tela redesenhar */
-document.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.lg-tabs>button,aside.lg-tabs .nav');if(!b||b.classList.contains('on'))return;
-  const g=b.closest('.lg-tabs'),ind=g&&g.querySelector(':scope>.lg-ind');if(!ind||!ind.dataset.p||!ind._key)return;
+/* abas e menu: primeiro a lente anda (fluido, sem a tela redesenhar no meio), depois a tela troca */
+document.addEventListener('click',e=>{if(e.__lgok||LG_RAPIDO||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const seta=e.target.closest&&e.target.closest('[data-act="mprev"],[data-act="mnext"]');
+  const b=seta?(typeof cur!=='undefined'&&document.querySelector('.mchip[data-goto="'+addM(cur,seta.dataset.act==='mnext'?1:-1)+'"]')):(e.target.closest&&e.target.closest('.lg-tabs>button,aside.lg-tabs .nav'));if(!b||b.closest('.modal-bg')||b.classList.contains('nav-mais'))return;
+  const quem=seta||b;
+  if(b.classList.contains('on')||b.getAttribute('aria-pressed')==='true'||b.getAttribute('aria-current')==='page')return;
+  const g=b.closest('.lg-tabs'),ind=g&&g.querySelector(':scope>.lg-ind');if(!ind||!ind.dataset.p||!ind._key||ind.style.opacity==='0')return;
   const a=JSON.parse(ind.dataset.p),p={x:b.offsetLeft,y:b.offsetTop,w:b.offsetWidth,h:b.offsetHeight};if(Math.abs(a.y-p.y)>4)return;
-  lgPoe(ind,p);const m=lgMove(ind,a,p);if(m)LG_ANIM[ind._key]={a,p,t0:m.t0,dur:m.dur};ind.dataset.p=JSON.stringify(p);LG_POS[ind._key]=p;},true);
+  e.preventDefault();e.stopImmediatePropagation();
+  const dur=Math.min(340,230+Math.abs(a.x-p.x)*.2);
+  g.querySelectorAll('.lg-alvo').forEach(x=>x.classList.remove('lg-alvo'));g.classList.add('lg-andando');b.classList.add('lg-alvo');
+  lgPoe(ind,p);lgMove(ind,a,p,performance.now(),dur);ind.dataset.p=JSON.stringify(p);LG_POS[ind._key]=p;delete LG_ANIM[ind._key];
+  setTimeout(()=>{const ev=new MouseEvent('click',{bubbles:true,cancelable:true,view:window});ev.__lgok=true;
+    if(quem.isConnected)quem.dispatchEvent(ev);g.classList.remove('lg-andando');b.classList.remove('lg-alvo');},dur-20);},true);
+/* botões respondem ao toque na hora no iPhone */
+document.addEventListener('touchstart',()=>{},{passive:true});
 function lgAbas(){for(const [gs,bs,nm] of LG_TABS)document.querySelectorAll(gs).forEach(g=>{
   const bt=[...g.querySelectorAll(bs.startsWith('*')?bs.slice(1):':scope>'+bs)].filter(b=>b.offsetWidth>0);if(bt.length<2)return;g.classList.add('lg-tabs');
   let ind=g.querySelector(':scope>.lg-ind');if(!ind){ind=document.createElement('span');ind.className='lg-ind';ind.setAttribute('aria-hidden','true');g.prepend(ind);}
-  const on=bt.find(b=>b.classList.contains('on')||b.getAttribute('aria-pressed')==='true');
+  const on=bt.find(b=>b.classList.contains('lg-alvo'))||bt.find(b=>b.classList.contains('on')||b.getAttribute('aria-pressed')==='true');
   if(!on){ind.style.opacity='0';delete ind.dataset.p;return;}
   const key=nm+':'+bt.map(b=>b.textContent.trim().slice(0,6)).join('|').slice(0,80)+(g.closest('.modal')?':m':'');
   const p={x:on.offsetLeft,y:on.offsetTop,w:on.offsetWidth,h:on.offsetHeight},cur=ind.dataset.p,a=cur?JSON.parse(cur):LG_POS[key];
@@ -3589,9 +3600,10 @@ function lgAbas(){for(const [gs,bs,nm] of LG_TABS)document.querySelectorAll(gs).
   lgPoe(ind,p);
   const A=LG_ANIM[key];
   if(A&&JSON.stringify(A.p)===sp&&performance.now()-A.t0<A.dur)lgMove(ind,A.a,p,A.t0,A.dur);       /* continua o movimento que começou no toque */
-  else if(a&&JSON.stringify(a)!==sp&&Math.abs(a.y-p.y)<4)lgMove(ind,a,p);
+  else if(a&&JSON.stringify(a)!==sp&&Math.abs(a.y-p.y)<4&&(Math.abs(a.x-p.x)>3||Math.abs(a.w-p.w)>6))lgMove(ind,a,p);
   ind.dataset.p=sp;LG_POS[key]=p;ind._key=key;
-  if(nm==='mes'&&!g.dataset.lgsc){g.dataset.lgsc=1;const r=on.offsetLeft-g.clientWidth/2+on.offsetWidth/2;if(r>0&&(on.offsetLeft<g.scrollLeft||on.offsetLeft+on.offsetWidth>g.scrollLeft+g.clientWidth))g.scrollLeft=r;}});}
+  if(nm==='mes'&&!g.dataset.lgsc&&window.__lgMesSc!=null){g.dataset.lgsc=1;g.scrollLeft=window.__lgMesSc;g.addEventListener('scroll',()=>{window.__lgMesSc=g.scrollLeft;},{passive:true});}
+  if(nm==='mes'&&!g.dataset.lgsc){g.dataset.lgsc=1;g.addEventListener('scroll',()=>{window.__lgMesSc=g.scrollLeft;},{passive:true});const r=on.offsetLeft-g.clientWidth/2+on.offsetWidth/2;if(r>0&&(on.offsetLeft<g.scrollLeft||on.offsetLeft+on.offsetWidth>g.scrollLeft+g.clientWidth))g.scrollLeft=r;}});}
 addEventListener('resize',()=>{document.querySelectorAll('.lg-ind').forEach(i=>delete i.dataset.p);lgAgenda();});
 
 /* ---------- 3. select de vidro ---------- */
@@ -3685,6 +3697,11 @@ lgAgenda();
 .lg-tabs>button{position:relative;z-index:1;background:none!important;box-shadow:none!important;border-radius:999px!important;transition:color .25s,transform .2s}
 .lg-tabs>button.on,.lg-tabs>button[aria-pressed=true]{color:var(--lg-ink)!important;font-weight:700}
 .lg-tabs>button:active{transform:scale(.96)}
+.lg-tabs.lg-andando>button.on:not(.lg-alvo),.lg-tabs.lg-andando .nav.on:not(.lg-alvo){color:inherit!important;font-weight:inherit}
+.lg-tabs .lg-alvo{color:var(--lg-ink)!important;font-weight:700}
+aside.lg-tabs .nav.lg-alvo svg{color:var(--blue)}
+button,.btn,.nav,.mchip,.day,.ck,[data-act],[data-nav]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.btn:active,.iconbtn:active,.day:active{transition-duration:.06s}
 .lg-ind{position:absolute;left:0;top:0;z-index:0;border-radius:999px;pointer-events:none;background:var(--panel);
  box-shadow:0 1px 2px rgba(0,0,0,.08),0 4px 12px -2px rgba(0,0,0,.12),inset 0 0 0 .5px rgba(0,0,0,.04);
  transition:background .25s,box-shadow .25s,opacity .15s;will-change:transform;transform-origin:0 0}
