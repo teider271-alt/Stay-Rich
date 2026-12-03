@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.12.03h · 81e9873">
+<meta name="stayrich-versao" content="2026.12.03i · f8e1ed1">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -3382,7 +3382,7 @@ function ltItens(){const ks=LT.mes==='todos'?allKeys():[LT.mes],q=norm(LT.q||'')
   return L.filter(x=>!q||norm(x.d+' '+x.sub).includes(q)).sort((a,b)=>a.ord<b.ord?1:a.ord>b.ord?-1:0);}
 function ltAbrir(t,volta){LT.t=t;LT.volta=volta||view;LT.sel.clear();LT.q='';if(!LT.mes||(LT.mes!=='todos'&&!S.meses[LT.mes]))LT.mes=cur;go('lote');}
 const ltSel=()=>ltItens().filter(x=>LT.sel.has(x.key));
-VIEWS.lote=()=>{const L=ltItens(),ms=ltMeses();if(LT.mes!=='todos'&&!ms.includes(LT.mes))ms.unshift(LT.mes);
+VIEWS.lote=()=>{if(!LT.mes)LT.mes=cur;const L=ltItens(),ms=ltMeses();if(LT.mes!=='todos'&&!ms.includes(LT.mes))ms.unshift(LT.mes);
   [...LT.sel].forEach(k=>{if(!L.some(x=>x.key===k))LT.sel.delete(k);});
   const todos=L.length&&L.every(x=>LT.sel.has(x.key));
   return `<div class="lt-top"><button class="btn sm" data-ltvolta>‹ Voltar</button></div>
