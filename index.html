@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.12.03o · 508aa76">
+<meta name="stayrich-versao" content="2026.12.06 · 508aa76">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -3954,6 +3954,98 @@ img.il3d{object-fit:contain;filter:none!important;-webkit-user-drag:none}
 .il3d-cal i{position:absolute;left:6%;right:28%;top:46%;text-align:center;font:800 17px/1 -apple-system,Inter,sans-serif;font-style:normal;color:#593E1C;transform:skewY(-6deg)}
 .il3d-cal i.pts{font-size:14px;letter-spacing:2px;color:#A67D63;top:50%}
 .card.meio .il3d-cal b,.slot.meio .il3d-cal b{font-size:7.5px}.card.meio .il3d-cal i,.slot.meio .il3d-cal i{font-size:14px}
+`;document.head.appendChild(st);})();
+/* ===================== CONTAS VENCIDAS · LEMBRETE QUE NÃO SOME · FATURA FECHADA NAS CONTAS ===================== */
+const vcDue=(k,c)=>k+'-'+z2(Math.min(+c.dia||1,diasNoMes(k)));
+const vcAtras=(k,c)=>!c.pago&&!c.__cc&&vcDue(k,c)<=todayISO();
+const vcDias=iso=>diaN(todayISO())-diaN(iso);
+const vcTxt=iso=>{const d=vcDias(iso);return d<=0?'vence hoje':d===1?'venceu ontem':'venceu dia '+iso.slice(8)+'/'+iso.slice(5,7)+' · '+d+' dias de atraso';};
+/* todas as contas não pagas que já venceram ou vencem hoje (de qualquer mês) */
+function vcPendentes(){const h=todayISO(),hk=h.slice(0,7),out=[];
+  for(const [k,m] of Object.entries(S.meses||{})){if(k>hk||(!m.iniciado&&k!==hk))continue;for(const c of (m.contas||[]))if(vcAtras(k,c))out.push({k,c,due:vcDue(k,c)});}
+  return out.sort((a,b)=>a.due.localeCompare(b.due));}
+/* faturas de cartão que já fecharam e caem no mês k (aparecem como conta) */
+function vcFaturas(k){if(!S.cartoes||!S.cartoes.length)return [];const h=todayISO(),pg=ccPagamentos(),out=[];
+  for(const c of S.cartoes)for(const f of ccFaturas(c,pg))if(ccYM(f.due)===k&&h>=f.close&&f.st!=='futura'&&f.total>0.004)out.push(f);
+  return out.sort((a,b)=>a.due.localeCompare(b.due));}
+function vcFatAtras(f){return f.pend>0.004&&f.due<=todayISO();}
+function vcFatRow(f){const pend=f.pend>0.004,at=vcFatAtras(f),dd=f.due.slice(8);
+  const sub=!pend?'fatura paga':at?vcTxt(f.due):'fechou dia '+f.close.slice(8)+' · vence dia '+dd+(f.pago>0.004?' · já pagou '+brl(f.pago):'');
+  return `<div class="bill vcfat ${pend?'':'paid'} ${at?'venc':''}"><span class="ck ${pend?'':'on'}" ${pend?`data-ccpagar="${esc(f.c.id)}|${f.due}" title="Pagar a fatura"`:'title="Fatura paga"'}></span><span class="nm">Fatura ${esc(f.c.nome)}<small class="cs" style="display:block;text-decoration:none">${sub}</small></span><span class="num">${brl(pend?f.pend:f.total)}</span><button class="ed" data-vcabre="${esc(f.c.id)}" title="Ver a fatura">${ICO.cartao?'<span class="vcmini">'+ICO.cartao()+'</span>':'›'}</button></div>`;}
+/* linha de conta: vermelha quando vence hoje ou já venceu */
+{const _b=billRow;billRow=function(c){let h=_b(c);const k=cur;if(!vcAtras(k,c))return h;const due=vcDue(k,c);
+  return h.replace('class="bill ','class="bill venc ').replace(/vence dia \d\d/,vcTxt(due));};}
+/* quadro "Contas a pagar": inclui as faturas fechadas e marca os dias atrasados */
+cardContas=function(m,alt=236){
+  const cs=[...m.contas].filter(c=>!c.__cc).sort((a,b)=>a.dia-b.dia),ab=cs.filter(c=>!c.pago),F=vcFaturas(cur),dF=f=>+f.due.slice(8);
+  const dias=[...new Set([...cs.map(c=>+c.dia),...F.map(dF)])].sort((a,b)=>a-b);
+  const d=dias.includes(diaSel)?diaSel:null,lista=d==null?cs:cs.filter(c=>+c.dia===d),fl=d==null?F:F.filter(f=>dF(f)===d);
+  const dvs=dividasDoMes(cur),pendF=r2(F.reduce((a,f)=>a+f.pend,0)),n=cs.length+F.length;
+  const linhas=[...lista.map(c=>({dia:+c.dia,h:billRow(c)})),...fl.map(f=>({dia:dF(f),h:vcFatRow(f)}))].sort((a,b)=>a.dia-b.dia).map(x=>x.h).join('');
+  return `<div class="card"><div class="ct">Contas a pagar · ${mname(cur)}</div>${ICO.cal(cur)}
+  <div class="mid">${money(sum(ab)+pendF+dvs.reduce((a,[d,s])=>a+s.fica,0))}</div>
+  <div class="days"><div class="day ${d==null?'on':''}" data-dia="">Todas<small>${n} contas</small></div>${dias.map(x=>{const dd=cs.filter(c=>+c.dia===x),ff=F.filter(f=>dF(f)===x),abx=dd.filter(c=>!c.pago).length+ff.filter(f=>f.pend>0.004).length;
+    const atr=dd.some(c=>vcAtras(cur,c))||ff.some(vcFatAtras);
+    return `<div class="day ${d===x?'on':''} ${!abx&&d!==x?'done':''} ${atr?'atr':''}" data-dia="${x}">${String(x).padStart(2,'0')}<small>${abx?(atr?(vcDue(cur,{dia:x})===todayISO()?'hoje':'vencida'+(abx>1?'s':'')):abx+' aberta'+(abx>1?'s':'')):'pago'}</small></div>`}).join('')}</div>
+  <div class="scroll" style="max-height:${alt}px">${d==null?dvs.map(dividaRow).join(''):''}${linhas||(d==null&&dvs.length?'':'<div class="empty">Nenhuma conta neste mês.<br><button class="btn sm" style="margin-top:var(--space-2)" data-act="addc">+ Nova conta</button></div>')}</div>
+</div>`;};
+/* aviso no topo: fica até a conta ser marcada como paga */
+function vcAviso(){const L=vcPendentes();if(!L.length)return '';const hj=L.filter(x=>x.due===todayISO()).length,at=L.length-hj;
+  const tit=at&&hj?`${at} ${at>1?'contas vencidas':'conta vencida'} e ${hj} vencendo hoje`:at?`${at} ${at>1?'contas vencidas':'conta vencida'}`:`${hj} ${hj>1?'contas vencem':'conta vence'} hoje`;
+  return `<div class="card vcaviso" role="alert"><div class="vct"><span class="vcsino" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span><div><b>${tit}</b><div class="cs">O aviso só sai daqui quando você marcar como paga.</div></div></div>
+   ${L.map(({k,c,due},i)=>(i===4&&L.length>5?`<details class="vcmais"><summary>ver mais ${L.length-4}</summary>`:'')+`<div class="vcl"><span class="ck vcck" data-vcpago="${k}|${esc(c.id)}" role="checkbox" aria-checked="false" tabindex="0" title="Marcar como paga"></span><span class="nm">${esc(cnome(c).replace(/<[^>]*>/g,''))}<small class="cs">${vcTxt(due)}${k!==cur?' · '+mlabel(k):''}</small></span><span class="num">${brl(c.v)}</span></div>`).join('')}${L.length>5?'</details>':''}</div>`;}
+function vcPaga(k,id){const m=S.meses[k],c=m&&m.contas.find(x=>x.id===id);if(!c||c.pago)return;c.pago=true;
+  c.saidaId=addLanc('s',k,{v:c.v,d:c.nome,data:k===todayKey()?todayISO():''});save();toast((c.nome||'Conta')+' paga ✓ — lançada no fluxo de caixa');}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-vcpago],[data-vcabre]');if(!t)return;e.preventDefault();e.stopPropagation();
+  if(t.dataset.vcabre){ccSel=t.dataset.vcabre;return go('cartoes');}
+  const [k,id]=t.dataset.vcpago.split('|');t.classList.add('on');t.setAttribute('aria-checked','true');const l=t.closest('.vcl');if(l)l.classList.add('foi');
+  setTimeout(()=>{vcPaga(k,id);render();},LG_RAPIDO?0:420);},true);
+document.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&e.target.matches&&e.target.matches('[data-vcpago]')){e.preventDefault();e.target.click();}});
+{const _vg=VIEWS.geral;VIEWS.geral=(...a)=>{let h=_vg(...a);const av=vcAviso();if(!av)return h;const i=h.indexOf('<div class="grid g3 dash">');return i>=0?h.slice(0,i)+av+h.slice(i):av+h;};}
+{const _vc=VIEWS.contas;VIEWS.contas=(...a)=>{const m=S.meses[cur];let tmp=[];
+  if(m&&contasTab!=='receber'&&contasTab!=='cartoes'){for(const f of vcFaturas(cur)){if(f.pend>0.004)tmp.push({id:'__ccf'+f.c.id+f.due,v:f.pend,pago:false,dia:+f.due.slice(8),__cc:true});if(f.pago>0.004)tmp.push({id:'__ccp'+f.c.id+f.due,v:Math.min(f.pago,f.total),pago:true,dia:+f.due.slice(8),__cc:true});}m.contas.push(...tmp);}
+  let h;try{h=_vc(...a);}finally{if(m&&tmp.length)m.contas=m.contas.filter(c=>!c.__cc);}
+  if(contasTab==='mes'||contasTab===undefined){const av=vcAviso();if(av){const i=h.indexOf('<div class="grid g3">');if(i>=0)h=h.slice(0,i)+av+h.slice(i);}}
+  return h;};}
+/* aviso no aparelho: uma vez por dia enquanto tiver conta vencida */
+function vcConfere(){if(!S||!S.meses||document.documentElement.classList.contains('deslogado'))return;const L=vcPendentes();if(!L.length||agAvisado.tem('vc'))return;agAvisado.pon('vc');
+  const hj=L.filter(x=>x.due===todayISO());agNotifica(hj.length===L.length?'Conta vence hoje':'Conta vencida',L.slice(0,3).map(x=>(x.c.nome||'Conta')+' · '+brl(x.c.v)).join(' · ')+(L.length>3?' e mais '+(L.length-3):'')+' — marque quando pagar');}
+setTimeout(vcConfere,3000);setInterval(vcConfere,60000);
+/* virou o dia (app aberto): redesenha para atualizar vencidas e faturas que fecharam */
+{let dia=todayISO();setInterval(()=>{const h=todayISO();if(h!==dia){dia=h;if(!document.querySelector('.modal-bg'))render();}},30000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&todayISO()!==dia){dia=todayISO();if(!document.querySelector('.modal-bg'))render();}});}
+(()=>{const st=document.createElement('style');st.textContent=`
+.bill.venc{position:relative;margin:4px 0;padding:10px 10px!important;border-radius:16px;border-bottom:0!important;
+ background:linear-gradient(135deg,rgba(255,99,92,.20),rgba(255,59,48,.08) 60%,rgba(255,255,255,.18))!important;
+ box-shadow:inset 0 0 0 1px rgba(235,64,52,.38),inset 0 1px 0 rgba(255,255,255,.75),inset 0 -6px 14px -8px rgba(200,30,30,.25),0 8px 18px -10px rgba(220,38,38,.55)}
+.bill.venc .nm,.bill.venc .num{color:#c4271c;font-weight:600}
+.bill.venc .nm small{color:#d23a2f!important;font-weight:600}
+.bill.venc .ck:not(.on){border-color:#e0483d!important;box-shadow:0 0 0 3px rgba(235,64,52,.16),inset 0 1px 2px rgba(0,0,0,.08)}
+.days .day.atr:not(.on){background:linear-gradient(160deg,rgba(255,110,100,.30),rgba(255,59,48,.14))!important;color:#b8231a!important;box-shadow:inset 0 0 0 1px rgba(235,64,52,.45),inset 0 1px 0 rgba(255,255,255,.7),0 6px 14px -8px rgba(220,38,38,.5)!important}
+.days .day.atr:not(.on) small{color:#c4271c!important;font-weight:700}
+.days .day.atr.on{background:linear-gradient(160deg,#ff6a5f,#e0362b)!important;color:#fff!important}
+.vcaviso{margin-bottom:var(--space-3);padding:14px 16px!important;border-radius:22px!important;
+ background:linear-gradient(135deg,rgba(255,105,97,.26),rgba(255,59,48,.10) 55%,rgba(255,255,255,.30))!important;
+ box-shadow:inset 0 0 0 1px rgba(235,64,52,.40),inset 0 1.5px 0 rgba(255,255,255,.8),inset 0 -10px 22px -14px rgba(200,30,30,.35),0 14px 30px -16px rgba(220,38,38,.6)!important}
+.vct{display:flex;align-items:center;gap:12px;margin-bottom:6px}.vct b{color:#b8231a;font-size:15px}
+.vcsino{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;background:radial-gradient(90% 90% at 35% 25%,#ff8a80,#e53935 60%,#b71c1c);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 6px 12px -4px rgba(200,30,30,.6);animation:vcbal 2.6s ease-in-out infinite}
+.vcsino svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@keyframes vcbal{0%,80%,100%{transform:rotate(0)}84%{transform:rotate(-12deg)}88%{transform:rotate(10deg)}92%{transform:rotate(-6deg)}96%{transform:rotate(3deg)}}
+.vcl{display:flex;align-items:center;gap:10px;padding:9px 4px;border-top:1px solid rgba(235,64,52,.18);transition:opacity .35s ease,transform .35s ease}
+.vcl .nm{flex:1;min-width:0;font-weight:600;color:var(--text)}.vcl .nm small{display:block;color:#c4271c;font-weight:600}
+.vcl .num{font-weight:700;color:#c4271c;white-space:nowrap}
+.vcl .ck{width:24px;height:24px;cursor:pointer;border-color:#e0483d!important}
+.vcl .ck.on{background:var(--green)!important;border-color:var(--green)!important}
+.vcl.foi{opacity:.35;transform:translateX(8px)}
+.vcmais summary{cursor:pointer;padding:8px 4px;font-weight:600;color:#c4271c;list-style:none}.vcmais summary::-webkit-details-marker{display:none}
+.vcmini{display:inline-block;width:22px;height:22px}.vcmini img,.vcmini svg{width:22px!important;height:22px!important;position:static!important}
+.bill.vcfat .ck{cursor:pointer}
+@media (prefers-color-scheme:dark){
+ .bill.venc{background:linear-gradient(135deg,rgba(255,90,80,.24),rgba(255,59,48,.10) 60%,rgba(255,255,255,.04))!important;box-shadow:inset 0 0 0 1px rgba(255,105,97,.45),inset 0 1px 0 rgba(255,255,255,.12),0 8px 18px -10px rgba(0,0,0,.6)}
+ .bill.venc .nm,.bill.venc .num,.bill.venc .nm small,.vcl .num,.vcl .nm small,.vct b{color:#ff8a80!important}
+ .vcaviso{background:linear-gradient(135deg,rgba(255,90,80,.28),rgba(255,59,48,.12) 55%,rgba(255,255,255,.04))!important;box-shadow:inset 0 0 0 1px rgba(255,105,97,.45),inset 0 1px 0 rgba(255,255,255,.12),0 14px 30px -16px rgba(0,0,0,.7)!important}
+ .days .day.atr:not(.on){color:#ff8a80!important;background:linear-gradient(160deg,rgba(255,90,80,.30),rgba(255,59,48,.12))!important}
+ .days .day.atr:not(.on) small{color:#ff8a80!important}}
 `;document.head.appendChild(st);})();
 function iniciarApp(){document.documentElement.classList.remove('deslogado');document.getElementById('auth').innerHTML='';
   if(load())start();else{S=normalize({meses:{}});render();welcome();}}
