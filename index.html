@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.12.06 · 508aa76">
+<meta name="stayrich-versao" content="2026.12.08 · 508aa76">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -4046,6 +4046,53 @@ setTimeout(vcConfere,3000);setInterval(vcConfere,60000);
  .vcaviso{background:linear-gradient(135deg,rgba(255,90,80,.28),rgba(255,59,48,.12) 55%,rgba(255,255,255,.04))!important;box-shadow:inset 0 0 0 1px rgba(255,105,97,.45),inset 0 1px 0 rgba(255,255,255,.12),0 14px 30px -16px rgba(0,0,0,.7)!important}
  .days .day.atr:not(.on){color:#ff8a80!important;background:linear-gradient(160deg,rgba(255,90,80,.30),rgba(255,59,48,.12))!important}
  .days .day.atr:not(.on) small{color:#ff8a80!important}}
+`;document.head.appendChild(st);})();
+/* ===================== ÚLTIMOS 20 LANÇAMENTOS (no fim do Fluxo de caixa, fechado; abre ao tocar) ===================== */
+let U20_ABRE=false;
+function u20Lista(){const L=[];
+  for(const [k,m] of Object.entries(S.meses||{})){
+    (m.entradas||[]).forEach((x,i)=>{if(x.cat==='Saldo anterior')return;L.push({t:'e',k,x,i});});
+    (m.saidas||[]).forEach((x,i)=>L.push({t:'s',k,x,i}));}
+  for(const x of (S.ccompras||[]))if(!x.ini)L.push({t:'cc',k:(x.data||'').slice(0,7),x,i:0});
+  const chave=o=>o.x.em?'2|'+String(o.x.em).padStart(15,'0'):'1|'+(o.x.data||o.k+'-00')+'|'+o.k+'|'+String(o.i).padStart(5,'0');
+  return L.map(o=>({...o,c:chave(o)})).sort((a,b)=>b.c.localeCompare(a.c)).slice(0,20);}
+function u20Row(o){const x=o.x,e=o.t==='e',cc=o.t==='cc',c=cc&&typeof ccCard==='function'?ccCard(x.cartao):null;
+  const qd=x.em?quando(x.em):(x.data?fmtD(x.data):mlabel(o.k)),onde=x.por==='cel'?' · no celular':x.por==='mac'?' · no Mac':'';
+  const nm=cc?esc(x.d)+(c?' <span class="cs">· '+esc(c.nome)+(x.parc>1?' · '+x.parc+'x':'')+'</span>':''):esc(x.d||'');
+  const bt=cc?`<button class="ed" data-cccompra="${esc(x.id)}" title="Editar">✎</button><button class="x" data-ccapaga="${esc(x.id)}" title="Apagar">✕</button>`
+    :`<button class="ed" data-ultk="${o.k}" data-edit="${o.t}:${x.id}" title="Editar">✎</button><button class="x" data-ultk="${o.k}" data-del="${o.t}:${x.id}" title="Apagar">✕</button>`;
+  return `<div class="u20l"><span class="u20t ${e?'e':cc?'c':'s'}">${e?'Entrada':cc?'Cartão':'Saída'}</span><span class="u20d"><b>${nm}</b><small class="cs">${qd}${onde}${x.cat?' · '+esc(x.cat):''}${o.k&&o.k!==cur?' · '+mlabel(o.k):''}</small></span><span class="num ${e?'pos':'neg'}">${e?'+':'−'} ${brl(x.v)}</span><span class="u20b">${bt}</span></div>`;}
+function u20Card(){const L=u20Lista();
+  return `<details class="card u20" id="u20" ${U20_ABRE?'open':''}><summary><span class="u20tit">Últimos 20 lançamentos<small class="cs">de todos os meses · toque para ${U20_ABRE?'fechar':'ver'}</small></span><span class="u20seta">›</span></summary>
+  <div class="u20lista">${L.map(u20Row).join('')||'<div class="empty">Nenhum lançamento ainda.</div>'}</div></details>`;}
+{const _f=VIEWS.fluxo;VIEWS.fluxo=(...a)=>{const h=_f(...a);if(!S.meses[cur]||!ativo(cur))return h;return h+u20Card();};}
+/* quadro da Visão geral: tocar abre o Fluxo de caixa já com a lista aberta */
+{const _c=cardUltimo;cardUltimo=function(){return _c().replace('<div class="card meio">','<div class="card meio u20go" data-u20 role="button" tabindex="0" title="Ver os últimos 20 lançamentos">').replace(/<\/div>$/,'<div class="u20mais">ver os últimos 20 ›</div></div>');};}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-u20]');if(!t||e.target.closest('button,a,.grip,input,select'))return;
+  U20_ABRE=true;go('fluxo');setTimeout(()=>{const d=document.getElementById('u20');if(d){d.open=true;d.scrollIntoView({behavior:LG_RAPIDO?'auto':'smooth',block:'start'});}},LG_RAPIDO?0:60);});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('[data-u20]')){e.preventDefault();e.target.click();}});
+document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='u20'){U20_ABRE=e.target.open;const s=e.target.querySelector('summary small');if(s)s.textContent='de todos os meses · toque para '+(U20_ABRE?'fechar':'ver');}},true);
+/* editar/apagar um lançamento de outro mês: o app passa a mostrar aquele mês */
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ultk]');if(!b)return;const k=b.dataset.ultk;
+  if(k&&k!==cur&&S.meses[k]){cur=k;U20_ABRE=true;}},true);
+(()=>{const st=document.createElement('style');st.textContent=`
+.u20{margin-top:var(--space-3);padding:0!important;overflow:hidden}
+.u20>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:14px 18px;cursor:pointer;color:var(--muted,#6b7280);font-weight:600;font-size:14px}
+.u20>summary::-webkit-details-marker{display:none}
+.u20>summary small{display:block;font-weight:400;font-size:12px;margin-top:2px}
+.u20seta{margin-left:auto;font-size:18px;transition:transform .25s ease;opacity:.6}
+.u20[open] .u20seta{transform:rotate(90deg)}
+.u20lista{padding:0 14px 10px}
+.u20l{display:flex;align-items:center;gap:10px;padding:9px 4px;border-top:1px solid var(--line)}
+.u20t{flex:none;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--red-soft);color:var(--red)}
+.u20t.e{background:var(--green-soft,rgba(22,160,90,.12));color:var(--green)}
+.u20t.c{background:var(--blue-soft);color:var(--blue)}
+.u20d{flex:1;min-width:0}.u20d b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.u20d small{display:block}
+.u20l .num{white-space:nowrap;font-weight:600}
+.u20b{display:flex;gap:2px;flex:none}.u20b button{width:32px;height:32px;padding:0}
+.u20go{cursor:pointer}
+.u20mais{margin-top:6px;font-size:12.5px;font-weight:600;color:var(--blue);text-align:right}
+@media (max-width:700px){.u20l{flex-wrap:wrap}.u20d{flex-basis:calc(100% - 80px)}.u20l .num{margin-left:auto}}
 `;document.head.appendChild(st);})();
 function iniciarApp(){document.documentElement.classList.remove('deslogado');document.getElementById('auth').innerHTML='';
   if(load())start();else{S=normalize({meses:{}});render();welcome();}}
