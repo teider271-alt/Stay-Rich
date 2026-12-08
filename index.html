@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.12.08 · 508aa76">
+<meta name="stayrich-versao" content="2026.12.08b · 508aa76">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -2880,7 +2880,10 @@ function ccDue(c,n){return n===0?c.prox:ccDia(addM(ccYM(c.prox),n),c.venc);}
 function ccClose(c,D){const k=ccYM(D);let f=ccDia(k,c.fecha);if(f>=D)f=ccDia(addM(k,-1),c.fecha);return f;}
 const ccMesesEntre=(a,b)=>{const [y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return (y2-y1)*12+(m2-m1);};
 // em qual fatura (índice n) cai uma compra feita no dia P. No dia do fechamento ou depois → próxima fatura.
-function ccIdx(c,P){let n=ccMesesEntre(ccYM(c.prox),ccYM(P))-1;const min=(c.sit==='fechada'||c.sit==='paga')?1:-600;
+// "Já fechou"/"Já paguei" só vale se o cartão foi cadastrado depois do fechamento daquela fatura.
+// Se as datas dizem que ela ainda está aberta, vale a regra: comprou antes do dia de fechamento → fatura atual; no dia do fechamento ou depois → próxima.
+function ccSit(c){const s=c.sit||'aberta';if(s==='aberta'||!c.prox)return 'aberta';return (c.criado||todayISO())>=ccClose(c,c.prox)?s:'aberta';}
+function ccIdx(c,P){let n=ccMesesEntre(ccYM(c.prox),ccYM(P))-1;const sit=ccSit(c),min=(sit==='fechada'||sit==='paga')?1:-600;
   for(let i=0;i<8;i++,n++){const D=ccDue(c,n);if(n>=min&&P<ccClose(c,D))return n;}return Math.max(n,min);}
 function ccIdxDe(c,D){const n=ccMesesEntre(ccYM(c.prox),ccYM(D));return ccDue(c,n)===D?n:null;}
 // vencimento de cada parcela de uma compra
@@ -2894,14 +2897,14 @@ function ccFaturas(c,pg){pg=pg||ccPagamentos();const F={},hoje=todayISO();
   for(const x of S.ccompras)if(x.cartao===c.id){const ds=ccDuesCompra(c,x),vs=ccParcelas(x);ds.forEach((D,i)=>{const f=fat(D);f.itens.push({x,i,v:vs[i]});f.total=r2(f.total+vs[i]);});}
   for(const [key,arr] of Object.entries(pg)){const [cid,D]=key.split('|');if(cid!==c.id)continue;const f=fat(D);f.pagos=arr;f.pago=r2(arr.reduce((a,p)=>a+p.x.v,0));}
   const L=Object.values(F).sort((a,b)=>a.due.localeCompare(b.due));
-  const atual=L.find(f=>f.close>hoje&&!(c.sit!=='aberta'&&f.due===c.prox));
+  const sit=ccSit(c),atual=L.find(f=>f.close>hoje&&!(sit!=='aberta'&&f.due===c.prox));
   for(const f of L){f.pend=r2(Math.max(0,f.total-f.pago));
-    const pagaIni=c.sit==='paga'&&f.due===c.prox&&f.total<=0.004;
+    const pagaIni=sit==='paga'&&f.due===c.prox&&f.total<=0.004;
     if(pagaIni||(f.total>0&&f.pend<=0.004))f.st='paga';
     else if(f.total<=0.004&&f.pago<=0.004)f.st='vazia';
     else if(f.pago>0.004)f.st='parcial';
     else if(hoje>f.due)f.st='vencida';
-    else if(hoje>=f.close||(c.sit==='fechada'&&f.due===c.prox))f.st='fechada';
+    else if(hoje>=f.close||(sit==='fechada'&&f.due===c.prox))f.st='fechada';
     else if(f===atual)f.st='aberta';
     else f.st='futura';}
   return L.filter(f=>f.st!=='vazia');}
@@ -4094,6 +4097,43 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 .u20mais{margin-top:6px;font-size:12.5px;font-weight:600;color:var(--blue);text-align:right}
 @media (max-width:700px){.u20l{flex-wrap:wrap}.u20d{flex-basis:calc(100% - 80px)}.u20l .num{margin-left:auto}}
 `;document.head.appendChild(st);})();
+/* ---------- editar vários de uma vez: os últimos 20 (entradas, saídas e compras no cartão juntos) ---------- */
+LT_TIPOS.push(['u','Últimos 20']);
+{const _li=ltItens;ltItens=function(){if(LT.t!=='u')return _li();const q=norm(LT.q||'');
+  return u20Lista().map(o=>{const x=o.x,cc=o.t==='cc',c=cc?ccCard(x.cartao):null;
+    return {key:o.t+'|'+(cc?'cc':o.k)+'|'+x.id,t:o.t,k:o.k,id:x.id,d:x.d||(o.t==='e'?'Entrada':'Saída'),v:x.v,
+      sub:(o.t==='e'?'Entrada':cc?'Cartão '+(c?c.nome:'')+(x.parc>1?' · '+x.parc+'x':'')+(x.fat?' · fatura '+fmtD(x.fat).slice(0,5):''):'Saída')+(x.cat?' · '+x.cat:''),
+      data:ccIso(x.data)?x.data:'',ord:o.c,cor:c?ccCor(c):null};}).filter(x=>!q||norm(x.d+' '+x.sub).includes(q));};}
+{const _lb=ltBarra;ltBarra=function(){if(LT.t!=='u')return _lb();const s=ltSel(),n=s.length;if(!n)return `<span class="cs">Nenhum selecionado. Marque os itens abaixo.</span>`;
+  const B=(a,l,x='')=>`<button class="btn sm ${x}" data-lta="${a}">${l}</button>`,temCC=s.some(x=>x.t==='cc');
+  const acts=[B('data','Data / vencimento','pri'),temCC?B('fat','Fatura do cartão (1º vencimento)'):'',B('cat','Categoria'),B('apagar','Apagar','lt-red')];
+  return `<div class="lt-n"><b>${n} ${n===1?'selecionado':'selecionados'}</b><span class="cs">${brl(sum(s))}</span><button class="linkx" data-ltlimpa>limpar</button></div><div class="lt-acts">${acts.join('')}</div>`;};}
+function u20Move(t,k,id,d){const m=S.meses[k],arr=m&&(t==='e'?m.entradas:m.saidas),i=arr?arr.findIndex(z=>z.id===id):-1;if(i<0)return;const y=arr[i];y.data=d;const nk=d.slice(0,7);
+  if(nk!==k){arr.splice(i,1);const nm=month(nk,true);(t==='e'?nm.entradas:nm.saidas).push(y);}}
+{const _la=ltAcao;ltAcao=function(a){if(LT.t!=='u')return _la(a);const s=ltSel(),n=s.length;if(!n)return;const fim=msg=>{U20_ABRE=true;ltFim(msg);};
+  const cc=s.filter(x=>x.t==='cc'),ccx=x=>S.ccompras.find(z=>z.id===x.id);
+  if(a==='apagar')return confirmBox(`Apagar ${n===1?'o lançamento selecionado':'os '+n+' lançamentos selecionados'}? Compras no cartão saem das faturas.`,'Apagar',()=>{
+    S.ccompras=S.ccompras.filter(x=>!cc.some(y=>y.id===x.id));
+    s.filter(x=>x.t!=='cc').forEach(x=>{removeLanc(x.id);for(const m of Object.values(S.meses))m.contas.forEach(c=>{if(c.saidaId===x.id){c.saidaId=null;c.pago=false;}});
+      S.porquinho=S.porquinho.filter(p=>p.lancId!==x.id);S.dividas.forEach(d=>{d.pags=d.pags.filter(p=>p.saidaId!==x.id);});});
+    fim(n+(n===1?' item apagado':' itens apagados'));});
+  if(a==='data')return formModal('Mudar a data / vencimento',[['data','Nova data para '+(n===1?'o lançamento':'os '+n+' lançamentos'),s[0].data||todayISO(),'date']],vals=>{const d=vals.data;if(!ccIso(d)){toast('Escolha uma data');return false;}
+    let mudou=false;s.forEach(x=>{if(x.t==='cc'){const y=ccx(x);if(y){y.data=d;delete y.fat;}return;}if(x.k!==d.slice(0,7))mudou=true;u20Move(x.t,x.k,x.id,d);});
+    fim('Data alterada ✓'+(mudou?' Os lançamentos foram para '+mlabel(d.slice(0,7)):'')+(cc.length?' As compras no cartão foram para a fatura certa dessa data':''));});
+  if(a==='fat'){if(!cc.length)return;const opts=[-2,-1,0,1,2,3,4,5,6,7,8,9,10,11].map(i=>addM(todayKey(),i)),AUTO='Automática (pela data da compra)';
+    return formModal('Fatura do cartão (1º vencimento)',[['m',`A 1ª parcela ${cc.length===1?'da compra':'das '+cc.length+' compras'} entra na fatura que vence em`,AUTO,[AUTO,...opts.map(mlabel)]]],vals=>{
+      const ym=opts.find(k=>mlabel(k)===vals.m);cc.forEach(x=>{const y=ccx(x);if(!y)return;if(!ym){delete y.fat;return;}const c=ccCard(y.cartao);if(c)y.fat=ccDue(c,ccMesesEntre(ccYM(c.prox),ym));});
+      fim('Fatura alterada ✓'+(s.length>cc.length?' (só nas compras no cartão)':''));});}
+  if(a==='cat'){const se=s.filter(x=>x.t==='e'),ss=s.filter(x=>x.t!=='e'),cs=cats('s').filter(k=>k!==CC_CAT_PG&&k!==CC_CAT_INI),ce=cats('e').filter(k=>k!=='Saldo anterior');
+    const F=[];if(ss.length)F.push(['cs','Categoria das saídas'+(ss.length>1?' ('+ss.length+')':''),cs[0],cs]);if(se.length)F.push(['ce','Categoria das entradas'+(se.length>1?' ('+se.length+')':''),ce[0],ce]);
+    return formModal('Mudar a categoria',F,vals=>{s.forEach(x=>{const nv=x.t==='e'?vals.ce:vals.cs;if(!nv)return;if(x.t==='cc'){const y=ccx(x);if(y)y.cat=nv;return;}
+      const m=S.meses[x.k],y=m&&(x.t==='e'?m.entradas:m.saidas).find(z=>z.id===x.id);if(y)y.cat=nv;});fim('Categoria alterada ✓');});}};}
+{const _lv=VIEWS.lote;VIEWS.lote=function(){let h=_lv.apply(this,arguments);if(LT.t!=='u')return h;
+  h=h.replace(/<select class="lt-mes"[\s\S]*?<\/select>/,'<span class="cs" style="align-self:center">de todos os meses</span>');
+  return h.replace(/(<input type="checkbox" data-ltk="e\|[^"]*"[^>]*>[\s\S]*?)<span class="num neg">/g,'$1<span class="num pos">+ ');};}
+/* botão dentro da lista */
+{const _uc=u20Card;u20Card=function(){return _uc().replace('<div class="u20lista">','<div class="u20lista"><div class="u20topo"><button class="btn sm" data-lote="u">Editar vários de uma vez</button></div>');};}
+(()=>{const st=document.createElement('style');st.textContent=`.u20topo{display:flex;justify-content:flex-end;padding:2px 2px 8px}`;document.head.appendChild(st);})();
 function iniciarApp(){document.documentElement.classList.remove('deslogado');document.getElementById('auth').innerHTML='';
   if(load())start();else{S=normalize({meses:{}});render();welcome();}}
 async function authInicio(){
