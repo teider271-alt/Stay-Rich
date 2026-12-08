@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.12.08b · 508aa76">
+<meta name="stayrich-versao" content="2026.12.08c · 508aa76">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -4133,7 +4133,9 @@ function u20Move(t,k,id,d){const m=S.meses[k],arr=m&&(t==='e'?m.entradas:m.saida
   return h.replace(/(<input type="checkbox" data-ltk="e\|[^"]*"[^>]*>[\s\S]*?)<span class="num neg">/g,'$1<span class="num pos">+ ');};}
 /* botão dentro da lista */
 {const _uc=u20Card;u20Card=function(){return _uc().replace('<div class="u20lista">','<div class="u20lista"><div class="u20topo"><button class="btn sm" data-lote="u">Editar vários de uma vez</button></div>');};}
-(()=>{const st=document.createElement('style');st.textContent=`.u20topo{display:flex;justify-content:flex-end;padding:2px 2px 8px}`;document.head.appendChild(st);})();
+(()=>{const st=document.createElement('style');st.textContent=`.u20topo{display:flex;justify-content:flex-end;padding:2px 2px 8px}
+.ccf-it .ed,.ccf-it .x,.u20l .ed,.u20l .x{opacity:1!important;min-width:34px;min-height:34px;font-size:15px;color:#7a8194}
+.ccf-it .x:hover,.u20l .x:hover{color:var(--red)}.ccf-it .ed:hover,.u20l .ed:hover{color:var(--blue)}`;document.head.appendChild(st);})();
 function iniciarApp(){document.documentElement.classList.remove('deslogado');document.getElementById('auth').innerHTML='';
   if(load())start();else{S=normalize({meses:{}});render();welcome();}}
 async function authInicio(){
