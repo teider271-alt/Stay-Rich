@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.12.09 · 508aa76">
+<meta name="stayrich-versao" content="2026.12.09b · 508aa76">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -4157,8 +4157,12 @@ function rcEditor(r){const falta=r2(r.total-sum(r.recs)),novo=!r.parcs||!r.parcs
   const f=bg.querySelector('form'),box=f.querySelector('.rcedl');
   const le=()=>{box.querySelectorAll('.rcedr').forEach((row,i)=>{L[i].venc=row.querySelector('[type=date]').value;const v=parseV(row.querySelector('[data-v]').value);L[i].v=isNaN(v)?0:r2(v);});};
   const soma=()=>{const s=r2(L.reduce((a,p)=>a+(p.v||0),0));f.querySelector('.rcsoma').innerHTML=`Soma das parcelas: <b>${brl(s)}</b>${novo?` · falta receber ${brl(falta)}`:''}`;};
-  const pinta=()=>{box.innerHTML=L.map((p,i)=>`<div class="rcedr"><b>${i+1}</b><input type="date" value="${p.venc}" aria-label="Vencimento da parcela ${i+1}"><input data-v inputmode="decimal" value="${vstr(p.v)}" aria-label="Valor da parcela ${i+1}"><span class="cs rcedw">${p.venc&&dUtil(p.venc)!==p.venc?'→ '+dCurta(dUtil(p.venc)):''}</span><button type="button" class="x" data-rcrm="${i}" aria-label="Tirar a parcela ${i+1}">✕</button></div>`).join('');soma();};
-  pinta();box.addEventListener('input',()=>{le();soma();box.querySelectorAll('.rcedr').forEach((row,i)=>{const d=L[i].venc;row.querySelector('.rcedw').textContent=/^\d{4}-\d\d-\d\d$/.test(d)&&dUtil(d)!==d?'→ '+dCurta(dUtil(d))+' ('+dMotivo(d)+')':'';});});
+  const pinta=()=>{box.innerHTML=L.map((p,i)=>`<div class="rcedr"><b>${i+1}</b><input type="date" value="${p.venc}" aria-label="Vencimento da parcela ${i+1}"><input data-v inputmode="decimal" value="${vstr(p.v)}" aria-label="Valor da parcela ${i+1}"><span class="cs rcedw">${p.venc&&dUtil(p.venc)!==p.venc?'cobra '+dCurta(dUtil(p.venc))+' (dia '+p.venc.slice(8)+' é '+dMotivo(p.venc)+')':''}</span><button type="button" class="x" data-rcrm="${i}" aria-label="Tirar a parcela ${i+1}">✕</button></div>`).join('');soma();};
+  /* mudou a data de uma parcela: as seguintes vão para o mesmo dia nos meses seguintes */
+  const cascata=i=>{const d=L[i].venc;if(!/^\d{4}-\d\d-\d\d$/.test(d))return;const dia=+d.slice(8);
+    box.querySelectorAll('.rcedr').forEach((row,j)=>{if(j<=i)return;const k=addM(d.slice(0,7),j-i),nd=k+'-'+z2(Math.min(dia,diasNoMes(k)));L[j].venc=nd;row.querySelector('[type=date]').value=nd;});};
+  pinta();box.addEventListener('change',e=>{const t=e.target;if(t.type!=='date')return;const rows=[...box.querySelectorAll('.rcedr')],i=rows.indexOf(t.closest('.rcedr'));le();cascata(i);box.dispatchEvent(new Event('input'));});
+  box.addEventListener('input',()=>{le();soma();box.querySelectorAll('.rcedr').forEach((row,i)=>{const d=L[i].venc;row.querySelector('.rcedw').textContent=/^\d{4}-\d\d-\d\d$/.test(d)&&dUtil(d)!==d?'cobra '+dCurta(dUtil(d))+' (dia '+d.slice(8)+' é '+dMotivo(d)+')':'';});});
   f.addEventListener('click',e=>{const t=e.target;if(t.dataset.rcrm!=null){le();L.splice(+t.dataset.rcrm,1);pinta();}
     if(t.dataset.rcmais!=null){le();const u=L[L.length-1];const k=u&&u.venc?addM(u.venc.slice(0,7),1):todayKey(),dia=u&&u.venc?+u.venc.slice(8):+todayISO().slice(8);L.push({id:uid(),v:u?u.v:0,venc:k+'-'+z2(Math.min(dia,diasNoMes(k)))});pinta();}});
   f.onsubmit=e=>{e.preventDefault();le();if(L.some(p=>!/^\d{4}-\d\d-\d\d$/.test(p.venc)||!(p.v>0)))return toast('Confira a data e o valor de cada parcela');
@@ -4217,7 +4221,7 @@ function finDoMes(k){const out={},pus=(d,o)=>{(out[d]=out[d]||[]).push(o);};
 .rcl .num{white-space:nowrap;font-weight:600}.rcl.paga .nm,.rcl.paga .num{opacity:.55}.rcl.vencida .nm small,.rcl.hoje .nm small{color:#c4271c;font-weight:600}
 .rcl .chip{flex:none}.rcok{flex:none;background:var(--green)!important;border-color:var(--green)!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
 .vcsino.rc{background:radial-gradient(90% 90% at 35% 25%,#ffd27a,#f0a020 60%,#b86e00)}
-.rcedr{display:grid;grid-template-columns:22px 1.3fr 1fr auto 34px;gap:8px;align-items:center;margin-bottom:6px}.rcedr input{width:100%}.rcedw{font-size:11.5px;white-space:nowrap}
+.rcedr{display:grid;grid-template-columns:22px minmax(0,1.4fr) minmax(90px,1fr) 34px;grid-template-areas:'n d v x' '. w w w';gap:4px 8px;align-items:center;margin-bottom:8px}.rcedr>b{grid-area:n}.rcedr [type=date]{grid-area:d;width:100%;min-width:0}.rcedr [data-v]{grid-area:v;width:100%;text-align:right}.rcedr .x{grid-area:x}.rcedw{grid-area:w;font-size:12px}.rcedw:empty{display:none}
 .agc.fer span{color:#c4271c;font-weight:700}.agc{position:relative}.agfin{position:absolute;top:4px;right:5px;width:6px;height:6px;border-radius:50%;background:#9aa3b5}.agfin.p{background:#e0483d}
 .agfinl{margin:2px 0 8px}.agfer{font-size:12.5px;padding:6px 10px;border-radius:10px;background:rgba(235,64,52,.10);color:#b8231a;margin-bottom:6px}
 .agfi{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}.agfi .nm{flex:1;min-width:0}.agfi .nm small{display:block}.agfi .num{white-space:nowrap;font-weight:600}.agfi.ok{opacity:.55}.agfi.tx .num{opacity:.6}
