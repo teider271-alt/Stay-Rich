@@ -859,7 +859,7 @@ html.deslogado .app{display:none}
 .atu-ver{margin-top:var(--space-4);text-align:center;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap}
 
 </style>
-<meta name="stayrich-versao" content="2026.12.17 · 508aa76">
+<meta name="stayrich-versao" content="2026.12.22 · 508aa76">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-750x1334.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash-828x1792.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1125x2436.png">
@@ -2963,6 +2963,7 @@ function ccOpcoesCartao(sel){return `<option value="" disabled ${sel?'':'selecte
 function ccMontaForm(form){if(form.querySelector('.f-cc'))return;const fc=form.querySelector('.f-cred');if(!fc)return;
   fc.insertAdjacentHTML('afterend',`<div class="f-cc" style="display:none">
    <label>Forma de pagamento</label><div class="segctl cc-forma" style="display:flex;box-shadow:none;background:var(--soft)"><button type="button" data-forma="caixa" class="on" style="flex:1">Débito, Pix ou dinheiro</button><button type="button" data-forma="cred" style="flex:1">Cartão de crédito</button></div>
+   <label class="f-praia"><input type="checkbox" name="praia"> <span>🏖️ Gasto na praia<small class="cs">vai para a categoria com “- Praia” no fim, ex.: Comida fora - Praia</small></span></label>
    <div class="cc-campos" style="display:none">
     <label for="cc-sel">Cartão</label><select id="cc-sel" name="cc_cartao">${ccOpcoesCartao(S.cartoes.length===1?S.cartoes[0].id:'')}</select>
     <div class="two"><div><label>Pagamento</label><div class="segctl cc-pz" style="display:flex;box-shadow:none;background:var(--soft)"><button type="button" data-pz="1" class="on" style="flex:1">À vista</button><button type="button" data-pz="n" style="flex:1">Parcelado</button></div></div>
@@ -2986,7 +2987,21 @@ function ccMontaForm(form){if(form.querySelector('.f-cc'))return;const fc=form.q
   sel.onchange=()=>{if(sel.value.startsWith('novo:')){const banco=sel.value.slice(5);sel.value=sel.dataset.ant||'';
       ccModalCartao(banco,cid=>{sel.innerHTML=ccOpcoesCartao(cid);sel.dataset.ant=cid;info();});return;}sel.dataset.ant=sel.value;info();};
   ['input','change'].forEach(ev=>{form.v.addEventListener(ev,info);form.data.addEventListener(ev,info);form.cc_parc.addEventListener(ev,info);box.querySelector('#cc-fat').addEventListener('change',info);});
-  if(form.cred&&form.cred.checked){box.querySelector('[data-forma="cred"]').click();}}
+  if(form.cred&&form.cred.checked){box.querySelector('[data-forma="cred"]').click();}
+  praiaMonta(form);}
+/* ---------- gasto na praia: a categoria ganha " - Praia" (Comida fora → Comida fora - Praia) ---------- */
+const PRAIA=' - Praia',ehPraia=c=>typeof c==='string'&&c.endsWith(PRAIA);
+function praiaMonta(form){const ck=form.querySelector('.f-praia input'),sel=form.cat;if(!ck||!sel)return;
+  if(ehPraia(sel.value)){const base=sel.value.slice(0,-PRAIA.length);if(![...sel.options].some(o=>o.value===base)){const o=document.createElement('option');o.value=o.textContent=base;sel.appendChild(o);}sel.value=base;ck.checked=true;}
+  sel.querySelectorAll('option').forEach(o=>{if(ehPraia(o.value))o.hidden=true;});}
+document.addEventListener('submit',e=>{const form=e.target;if(!form.querySelector)return;const ck=form.querySelector('.f-praia input'),box=form.querySelector('.f-cc');
+  if(!ck||(box&&box.style.display==='none')||!form.cat)return;const sel=form.cat,c=sel.value;if(!c||c===CAT_NOVA)return;
+  if(ck.checked&&!ehPraia(c)){const n=c+PRAIA;if(![...sel.options].some(o=>o.value===n)){const o=document.createElement('option');o.value=o.textContent=n;o.hidden=true;sel.appendChild(o);}sel.value=n;
+    setTimeout(()=>{if(form.isConnected&&sel.value===n){sel.value=c;}},0);}},true);
+/* também ao editar um gasto, uma compra no cartão ou mudar a categoria de vários */
+new MutationObserver(()=>{document.querySelectorAll('.modal-bg form').forEach(f=>{const sel=f.querySelector('select[name="cat"]');if(!sel||f.querySelector('.f-praia')||f.querySelector('.f-cred'))return;
+  if(tipoDoSelect(sel)!=='s')return;const alvo=sel.closest('.f-cat')||sel;
+  alvo.insertAdjacentHTML('afterend','<label class="f-praia"><input type="checkbox" name="praia"> <span>🏖️ Gasto na praia<small class="cs">vai para a categoria com “- Praia” no fim, ex.: Comida fora - Praia</small></span></label>');praiaMonta(f);});}).observe(document.body,{childList:true,subtree:true});
 new MutationObserver(()=>{document.querySelectorAll('.modal-bg form.modal').forEach(f=>{if(f.querySelector('.f-cred')&&!f.querySelector('.f-cc'))ccMontaForm(f);});}).observe(document.body,{childList:true});
 document.addEventListener('submit',e=>{const form=e.target;if(!form.querySelector||!form._cc)return;const box=form.querySelector('.f-cc');
   if(!box||box.style.display==='none'||form._cc.forma!=='cred')return;
@@ -4403,6 +4418,18 @@ function ordenaCats(){document.querySelectorAll('select[name="cat"],select[data-
   const alvo=[...topo,...ord,...nova];if(alvo.every((o,i)=>ops[i]===o))return;
   const v=sel.value;alvo.forEach(o=>sel.appendChild(o));sel.value=v;});}
 new MutationObserver(ordenaCats).observe(document.body,{childList:true,subtree:true});
+/* ---------- quanto foi gasto na praia no mês (saídas + compras no cartão) ---------- */
+function praiaTotal(k){const m=S.meses[k];let t=0;for(const x of (m&&m.saidas)||[])if(ehPraia(x.cat))t+=x.v;for(const x of S.ccompras||[])if(!x.ini&&ehPraia(x.cat)&&(x.data||'').slice(0,7)===k)t+=x.v;return r2(t);}
+{const _f=VIEWS.fluxo;VIEWS.fluxo=(...a)=>{let h=_f(...a);const t=praiaTotal(cur);if(t<=0)return h;
+  return h.replace('<h3>Saídas por categoria</h3></div>',`<h3>Saídas por categoria</h3><span class="chip praia-chip" title="Saídas e compras no cartão marcadas como gasto na praia">🏖️ Na praia: ${brl(t)}</span></div>`);};}
+(()=>{const st=document.createElement('style');st.textContent=`
+.f-praia{display:flex!important;align-items:flex-start;gap:10px;margin:12px 0 2px;padding:10px 12px;border-radius:14px;background:var(--soft);cursor:pointer;font-weight:600}
+.f-praia input{flex:none;margin-top:2px}.f-praia span{display:flex;flex-direction:column;gap:2px}.f-praia small{font-weight:400;font-size:12px}
+.praia-chip{margin-left:auto;background:rgba(255,183,77,.18)!important;color:#a35a00!important;font-weight:700}
+@media (prefers-color-scheme:dark){.praia-chip{color:#ffc46b!important}}
+`;document.head.appendChild(st);})();
+/* nos gráficos e listas, "Comida fora - Praia" aparece como "🏖️ Comida fora" (cabe e se reconhece mesmo cortado) */
+for(const v of ['fluxo','geral','media','cartoes','contas']){const _v=VIEWS[v];if(!_v)continue;VIEWS[v]=(...a)=>String(_v(...a)).replace(/>([^<>]{1,60}) - Praia</g,'>🏖️ $1<');}
 function iniciarApp(){document.documentElement.classList.remove('deslogado');document.getElementById('auth').innerHTML='';
   if(load())start();else{S=normalize({meses:{}});render();welcome();}}
 async function authInicio(){
